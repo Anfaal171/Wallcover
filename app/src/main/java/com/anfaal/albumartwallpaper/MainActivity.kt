@@ -89,8 +89,12 @@ class MainActivity : Activity() {
     private lateinit var dot: View
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
+    private lateinit var typoSub: TextView
     private val tiles = mutableListOf<Tile>()
     private var bob: ObjectAnimator? = null
+    private var homeView: View? = null
+    private var screen: TypographyScreen? = null
+    private var inTypo = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -267,6 +271,24 @@ class MainActivity : Activity() {
         }, tileLp())
         root.addView(row2, mw())
 
+        // Typography card
+        val typo = LinearLayout(this)
+        typo.orientation = LinearLayout.HORIZONTAL
+        typo.gravity = Gravity.CENTER_VERTICAL
+        typo.background = rounded(Color.WHITE, 22)
+        typo.setPadding(dp(18), dp(16), dp(18), dp(16))
+        typo.elevation = dp(2).toFloat()
+        typo.isClickable = true
+        typo.setOnClickListener { openTypography() }
+        val tcol = LinearLayout(this)
+        tcol.orientation = LinearLayout.VERTICAL
+        tcol.addView(label("Now Playing Typography", 17f, ink, true))
+        typoSub = label("", 13f, dim)
+        tcol.addView(typoSub)
+        typo.addView(tcol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        typo.addView(label("›", 24f, dim))
+        root.addView(typo, mw(14, 0))
+
         val open = label("Open Spotify", 18f, Color.WHITE, true)
         open.gravity = Gravity.CENTER
         open.background = rounded(coral, 28)
@@ -291,7 +313,28 @@ class MainActivity : Activity() {
         scroll.setBackgroundColor(cream)
         scroll.isFillViewport = true
         scroll.addView(root)
+        homeView = scroll
         setContentView(scroll)
+    }
+
+    private fun openTypography() {
+        val s = TypographyScreen(this) { showHome() }
+        screen = s
+        inTypo = true
+        setContentView(s.view())
+    }
+
+    private fun showHome() {
+        inTypo = false
+        screen?.stop()
+        screen = null
+        homeView?.let { setContentView(it) }
+        refresh()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (inTypo) showHome() else super.onBackPressed()
     }
 
     private fun refresh() {
@@ -305,6 +348,8 @@ class MainActivity : Activity() {
             t.status.text = if (d) "✓ Done" else "Tap to set up"
             t.status.background = rounded(Color.parseColor(if (d) "#40FFFFFF" else "#26000000"), 14)
         }
+        val c = TypoSettings.load(this)
+        typoSub.text = if (!c.enabled) "Off" else if (c.auto) "Automatic · matches each cover" else "Manual"
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -315,7 +360,7 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { input ->
                     File(filesDir, "default.jpg").outputStream().use { input.copyTo(it) }
                 }
-                ArtState.set(ArtState.current)
+                ArtState.refresh()
                 Toast.makeText(this, "Default wallpaper saved", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this, "Could not read that image", Toast.LENGTH_SHORT).show()
@@ -326,7 +371,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        if (!inTypo) refresh()
         if (notifOn()) NotificationListenerService.requestRebind(
             ComponentName(this, ArtListenerService::class.java))
         val a = ObjectAnimator.ofFloat(petal, "translationY", 0f, -dp(8).toFloat(), 0f)
