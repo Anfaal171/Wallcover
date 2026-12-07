@@ -104,7 +104,7 @@ object TypographyRenderer {
                 val f = faces[i] ?: continue
                 if (f.confidence() < 0.4f) continue
                 val pt = PointF()
-                f.midPoint(pt)
+               f.getMidPoint(pt)
                 val d = f.eyesDistance()
                 out.add(
                     floatArrayOf(
