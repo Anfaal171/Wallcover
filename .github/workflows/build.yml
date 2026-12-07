@@ -19,6 +19,37 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: echo "$KEYSTORE_B64" | base64 -d > app/coverwall.keystore
+      - name: Download fonts
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          BASE=https://raw.githubusercontent.com/google/fonts/main/ofl
+          get() {
+            if curl -fsSL --retry 3 -o "app/src/main/assets/fonts/$2" "$BASE/$1/$2"; then
+              echo "ok $2"
+            else
+              echo "MISSING $2"
+              rm -f "app/src/main/assets/fonts/$2"
+            fi
+          }
+          get dmserifdisplay DMSerifDisplay-Regular.ttf
+          get dmserifdisplay DMSerifDisplay-Italic.ttf
+          get anton Anton-Regular.ttf
+          get archivoblack ArchivoBlack-Regular.ttf
+          get michroma Michroma-Regular.ttf
+          get syncopate Syncopate-Regular.ttf
+          get syncopate Syncopate-Bold.ttf
+          get audiowide Audiowide-Regular.ttf
+          get poppins Poppins-ExtraLight.ttf
+          get poppins Poppins-Light.ttf
+          get poppins Poppins-Medium.ttf
+          get poppins Poppins-SemiBold.ttf
+          get righteous Righteous-Regular.ttf
+          get shrikhand Shrikhand-Regular.ttf
+          get abrilfatface AbrilFatface-Regular.ttf
+          get marcellus Marcellus-Regular.ttf
+          get crimsontext CrimsonText-Italic.ttf
+          get juliussansone JuliusSansOne-Regular.ttf
+          get tenorsans TenorSans-Regular.ttf
       - run: gradle assembleDebug --no-daemon -PvCode=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
