@@ -110,9 +110,9 @@ class ArtListenerService : NotificationListenerService() {
         main.postDelayed(job, 200)
     }
 
-    private fun push(my: Int, b: Bitmap) {
+    private fun push(my: Int, b: Bitmap, title: String, artist: String, album: String) {
         if (my != seq.get()) return
-        ArtState.set(b)
+        ArtState.set(b, title, artist, album)
     }
 
     private fun load(my: Int, key: String, title: String, artist: String, album: String, fallback: Bitmap?) {
@@ -120,19 +120,19 @@ class ArtListenerService : NotificationListenerService() {
             // Played before? Use the saved hi-res cover instantly
             val cached = readCache(key)
             if (cached != null) {
-                push(my, cached)
+                push(my, cached, title, artist, album)
                 return
             }
             // 1) Show Spotify's own art right away
             var shownSomething = false
             if (fallback != null) {
-                push(my, fallback)
+                push(my, fallback, title, artist, album)
                 shownSomething = true
             }
             // 2) Fetch the hi-res cover and swap it in
             val hi = fetchItunes(key, title, artist, album)
             if (hi != null) {
-                push(my, hi)
+                push(my, hi, title, artist, album)
                 shownSomething = true
             }
             if (!shownSomething) main.post { if (my == seq.get()) lastKey = "" }
