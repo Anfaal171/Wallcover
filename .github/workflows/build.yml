@@ -22,14 +22,15 @@ jobs:
       - name: Download fonts
         run: |
           mkdir -p app/src/main/assets/fonts
-          BASE=https://raw.githubusercontent.com/google/fonts/main/ofl
           get() {
-            if curl -fsSL --retry 3 -o "app/src/main/assets/fonts/$2" "$BASE/$1/$2"; then
-              echo "ok $2"
-            else
-              echo "MISSING $2"
-              rm -f "app/src/main/assets/fonts/$2"
-            fi
+            for LIC in ofl apache ufl; do
+              if curl -fsSL --retry 2 -o "app/src/main/assets/fonts/$2" "https://raw.githubusercontent.com/google/fonts/main/$LIC/$1/$2"; then
+                echo "ok $2"
+                return 0
+              fi
+            done
+            echo "MISSING $2"
+            rm -f "app/src/main/assets/fonts/$2"
           }
           get dmserifdisplay DMSerifDisplay-Regular.ttf
           get dmserifdisplay DMSerifDisplay-Italic.ttf
