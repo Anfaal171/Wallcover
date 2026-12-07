@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,14 +14,24 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
-// Shared between the music listener and the wallpaper
+// Shared between the music listener, the settings screen and the wallpaper
 object ArtState {
+    class Now(val art: Bitmap?, val title: String, val artist: String, val album: String) {
+        val key: String get() = "$title|$artist|$album"
+    }
+
     @Volatile
-    var current: Bitmap? = null // null = show the default image
+    var now: Now = Now(null, "", "", "")
+    val current: Bitmap? get() = now.art
     val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-    fun set(b: Bitmap?) {
-        current = b
+    fun set(b: Bitmap?, title: String = "", artist: String = "", album: String = "") {
+        now = Now(b, title, artist, album)
+        refresh()
+    }
+
+    // re-render with the same song (used when settings change)
+    fun refresh() {
         for (l in listeners) l()
     }
 }
@@ -83,13 +92,14 @@ class ArtWallpaperService : WallpaperService() {
 
         private fun prepare(animate: Boolean) {
             if (dead || w == 0 || h == 0) return
-            val art = ArtState.current
+            val snap = ArtState.now
+            val cfg = TypoSettings.load(applicationContext)
             val my = ++gen
             val ww = w
             val hh = h
             try {
                 io.execute {
-                    val frame = render(art, ww, hh)
+                    val frame = render(snap, cfg, ww, hh)
                     ui.post { if (my == gen) show(frame, animate) }
                 }
             } catch (e: Exception) {
@@ -166,23 +176,21 @@ class ArtWallpaperService : WallpaperService() {
             }
         }
 
-        // Builds a screen-sized frame (center-crop) from the art, or the default image
-        private fun render(art: Bitmap?, sw: Int, sh: Int): Bitmap {
-            val out = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-            val c = Canvas(out)
-            val p = Paint(Paint.FILTER_BITMAP_FLAG)
-            val src = art ?: loadDefault(sw, sh)
-            if (src == null) {
-                c.drawColor(Color.parseColor("#121212"))
+        // Song art + typography, or the default image when nothing is playing
+        private fun render(snap: ArtState.Now, cfg: TypoConfig, sw: Int, sh: Int): Bitmap {
+            val art = snap.art
+            if (art != null) {
+                return TypographyRenderer.compose(
+                    applicationContext, art, snap.title, snap.artist, snap.album, snap.key, sw, sh, cfg
+                ).bitmap
+            }
+            val def = loadDefault(sw, sh)
+            if (def == null) {
+                val out = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+                Canvas(out).drawColor(Color.parseColor("#121212"))
                 return out
             }
-            val scale = maxOf(sw / src.width.toFloat(), sh / src.height.toFloat())
-            val cw = minOf(src.width, (sw / scale).toInt())
-            val ch = minOf(src.height, (sh / scale).toInt())
-            val cx = (src.width - cw) / 2
-            val cy = (src.height - ch) / 2
-            c.drawBitmap(src, Rect(cx, cy, cx + cw, cy + ch), Rect(0, 0, sw, sh), p)
-            return out
+            return TypographyRenderer.fillFrame(def, sw, sh)
         }
 
         private fun loadDefault(pw: Int, ph: Int): Bitmap? {
