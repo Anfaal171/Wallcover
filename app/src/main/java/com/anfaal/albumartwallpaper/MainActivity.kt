@@ -350,6 +350,8 @@ class MainActivity : Activity() {
         }
         val c = TypoSettings.load(this)
         typoSub.text = if (c.enabled) "On · title and artist on your wallpaper" else "Off"
+    }
+
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
         val uri = data?.data
