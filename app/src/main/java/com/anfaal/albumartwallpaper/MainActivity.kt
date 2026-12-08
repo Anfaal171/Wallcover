@@ -349,9 +349,7 @@ class MainActivity : Activity() {
             t.status.background = rounded(Color.parseColor(if (d) "#40FFFFFF" else "#26000000"), 14)
         }
         val c = TypoSettings.load(this)
-        typoSub.text = if (!c.enabled) "Off" else if (c.auto) "Automatic · matches each cover" else "Manual"
-    }
-
+        typoSub.text = if (c.enabled) "On · title and artist on your wallpaper" else "Off"
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
         val uri = data?.data
