@@ -1,6 +1,7 @@
 package com.anfaal.albumartwallpaper
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -30,17 +31,19 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val key: String get() = "sample|$title|$artist"
     }
 
-    private val cream = Color.parseColor("#FEF4E4")
-    private val coral = Color.parseColor("#F66A50")
-    private val ink = Color.parseColor("#2A2323")
-    private val dim = Color.parseColor("#8A7F78")
-    private val chipBg = Color.parseColor("#EFE4D3")
+    private val bgTop = Color.parseColor("#0F4A38")
+    private val bgBottom = Color.parseColor("#051C15")
+    private val lime = Color.parseColor("#A3FF8A")
+    private val white = Color.WHITE
+    private val dim = Color.parseColor("#9DB8AC")
+    private val onLime = Color.parseColor("#06231B")
 
     private var draft: TypoConfig = TypoSettings.load(act)
     private val ui = Handler(Looper.getMainLooper())
     private var token = 0
     private var sampleIndex = 0
     private var builtIns: List<Sample>? = null
+    private val fontCache = HashMap<String, Typeface>()
 
     private lateinit var preview: ImageView
     private lateinit var sampleLabel: TextView
@@ -49,10 +52,30 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
 
     private fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
 
+    private fun font(bold: Boolean): Typeface {
+        val key = if (bold) "sb" else "m"
+        fontCache[key]?.let { return it }
+        val tf = try {
+            Typeface.createFromAsset(act.assets, "fonts/" + (if (bold) "Poppins-SemiBold.ttf" else "Poppins-Medium.ttf"))
+        } catch (e: Exception) {
+            Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        }
+        fontCache[key] = tf
+        return tf
+    }
+
     private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
         val d = GradientDrawable()
         d.setColor(color)
         d.cornerRadius = dp(radiusDp).toFloat()
+        return d
+    }
+
+    private fun glass(radiusDp: Int): GradientDrawable {
+        val d = GradientDrawable()
+        d.setColor(0x14FFFFFF)
+        d.cornerRadius = dp(radiusDp).toFloat()
+        d.setStroke(dp(1), 0x2EFFFFFF)
         return d
     }
 
@@ -61,7 +84,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         tv.text = t
         tv.textSize = size
         tv.setTextColor(color)
-        tv.typeface = Typeface.create("sans-serif-rounded", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        tv.typeface = font(bold)
         return tv
     }
 
@@ -74,10 +97,10 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
     }
 
     private fun chip(text: String): TextView {
-        val tv = label(text, 13f, ink, true)
+        val tv = label(text, 13f, white, true)
         tv.gravity = Gravity.CENTER
         tv.setPadding(dp(14), dp(8), dp(14), dp(8))
-        tv.background = rounded(chipBg, 18)
+        tv.background = rounded(0x26FFFFFF, 18)
         return tv
     }
 
@@ -93,14 +116,14 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(20), dp(24), dp(20), dp(28))
 
-        val back = label("‹  Back", 16f, coral, true)
+        val back = label("‹  Back", 16f, lime, true)
         back.setPadding(0, dp(4), dp(16), dp(10))
         back.setOnClickListener {
             stop()
             onClose()
         }
         root.addView(back)
-        root.addView(label("Typography", 28f, ink, true))
+        root.addView(label("Typography", 28f, white, true))
         val sub = label("Song title and artist on your wallpaper. Same look for every song.", 14f, dim)
         sub.setPadding(0, dp(4), 0, dp(14))
         root.addView(sub)
@@ -111,7 +134,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val ph = pw * dm.heightPixels / dm.widthPixels
         preview = ImageView(act)
         preview.scaleType = ImageView.ScaleType.CENTER_CROP
-        preview.background = rounded(Color.parseColor("#E9DFD0"), 22)
+        preview.background = glass(22)
         preview.outlineProvider = ViewOutlineProvider.BACKGROUND
         preview.clipToOutline = true
         val pl = LinearLayout.LayoutParams(pw, ph)
@@ -141,16 +164,18 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         // on / off
         val card = LinearLayout(act)
         card.orientation = LinearLayout.VERTICAL
-        card.background = rounded(Color.WHITE, 22)
+        card.background = glass(24)
         card.setPadding(dp(18), dp(16), dp(18), dp(16))
-        card.elevation = dp(2).toFloat()
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
-        enRow.addView(label("Show typography", 17f, ink, true),
+        enRow.addView(label("Show typography", 17f, white, true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val sw = Switch(act)
         sw.isChecked = draft.enabled
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        sw.thumbTintList = ColorStateList(states, intArrayOf(lime, 0xFFB7C9BF.toInt()))
+        sw.trackTintList = ColorStateList(states, intArrayOf(0x66A3FF8A, 0x55FFFFFF))
         sw.setOnCheckedChangeListener { _, on ->
             draft = draft.copy(enabled = on)
             ui.removeCallbacks(previewJob)
@@ -163,9 +188,9 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         card.addView(hint)
         root.addView(card, mw(0, 18))
 
-        val apply = label("Apply to wallpaper", 17f, Color.WHITE, true)
+        val apply = label("Apply to wallpaper", 17f, onLime, true)
         apply.gravity = Gravity.CENTER
-        apply.background = rounded(coral, 28)
+        apply.background = rounded(lime, 28)
         apply.setPadding(dp(20), dp(16), dp(20), dp(16))
         apply.setOnClickListener {
             TypoSettings.save(act, draft)
@@ -175,7 +200,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         root.addView(apply, mw())
 
         val sv = ScrollView(act)
-        sv.setBackgroundColor(cream)
+        sv.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bgTop, bgBottom))
         sv.addView(root)
         renderPreview()
         return sv
