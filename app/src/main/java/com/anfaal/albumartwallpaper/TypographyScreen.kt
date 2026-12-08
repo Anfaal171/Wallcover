@@ -4,13 +4,10 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -23,7 +20,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
-class TypographyScreen(private val act: Activity, private val onClose: () -> Unit) {
+class TypographyScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
 
     private class Sample(
         val art: Bitmap, val title: String, val artist: String, val album: String, val label: String
@@ -31,110 +28,67 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val key: String get() = "sample|$title|$artist"
     }
 
-    private val bgTop = Color.parseColor("#0F4A38")
-    private val bgBottom = Color.parseColor("#051C15")
-    private val lime = Color.parseColor("#A3FF8A")
-    private val white = Color.WHITE
-    private val dim = Color.parseColor("#9DB8AC")
-    private val onLime = Color.parseColor("#06231B")
+    private val binder = ThemeBinder()
+    private val ui = ThemedUi(act, binder)
 
     private var draft: TypoConfig = TypoSettings.load(act)
-    private val ui = Handler(Looper.getMainLooper())
+    private val handler = Handler(Looper.getMainLooper())
     private var token = 0
     private var sampleIndex = 0
     private var builtIns: List<Sample>? = null
-    private val fontCache = HashMap<String, Typeface>()
 
     private lateinit var preview: ImageView
     private lateinit var sampleLabel: TextView
 
     private val previewJob = Runnable { renderPreview() }
 
-    private fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
-
-    private fun font(bold: Boolean): Typeface {
-        val key = if (bold) "sb" else "m"
-        fontCache[key]?.let { return it }
-        val tf = try {
-            Typeface.createFromAsset(act.assets, "fonts/" + (if (bold) "Poppins-SemiBold.ttf" else "Poppins-Medium.ttf"))
-        } catch (e: Exception) {
-            Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
-        }
-        fontCache[key] = tf
-        return tf
-    }
-
-    private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
-        val d = GradientDrawable()
-        d.setColor(color)
-        d.cornerRadius = dp(radiusDp).toFloat()
-        return d
-    }
-
-    private fun glass(radiusDp: Int): GradientDrawable {
-        val d = GradientDrawable()
-        d.setColor(0x14FFFFFF)
-        d.cornerRadius = dp(radiusDp).toFloat()
-        d.setStroke(dp(1), 0x2EFFFFFF)
-        return d
-    }
-
-    private fun label(t: String, size: Float, color: Int, bold: Boolean = false): TextView {
-        val tv = TextView(act)
-        tv.text = t
-        tv.textSize = size
-        tv.setTextColor(color)
-        tv.typeface = font(bold)
-        return tv
-    }
-
-    private fun mw(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        p.topMargin = dp(top)
-        p.bottomMargin = dp(bottom)
-        return p
-    }
-
     private fun chip(text: String): TextView {
-        val tv = label(text, 13f, white, true)
+        val tv = ui.label(text, 13f, Role.TEXT, true)
         tv.gravity = Gravity.CENTER
-        tv.setPadding(dp(14), dp(8), dp(14), dp(8))
-        tv.background = rounded(0x26FFFFFF, 18)
+        tv.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
+        ui.solidBg(tv, 18) { it.chipFill }
         return tv
     }
 
-    fun stop() {
+    override fun attach() = binder.attach()
+    override fun detach() = binder.detach()
+
+    override fun stop() {
         token++
-        ui.removeCallbacks(previewJob)
+        handler.removeCallbacks(previewJob)
+        binder.detach()
     }
 
-    fun view(): View = build()
+    override fun view(): View {
+        val v = build()
+        binder.attach()
+        return v
+    }
 
     private fun build(): View {
         val root = LinearLayout(act)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(20), dp(24), dp(20), dp(28))
+        root.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
 
-        val back = label("‹  Back", 16f, lime, true)
-        back.setPadding(0, dp(4), dp(16), dp(10))
+        val back = ui.label("‹  Back", 16f, Role.ACCENT, true)
+        back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
             onClose()
         }
         root.addView(back)
-        root.addView(label("Typography", 28f, white, true))
-        val sub = label("Song title and artist on your wallpaper. Same look for every song.", 14f, dim)
-        sub.setPadding(0, dp(4), 0, dp(14))
+        root.addView(ui.label("Typography", 28f, Role.TEXT, true))
+        val sub = ui.label("Song title and artist on your wallpaper. Same look for every song.", 14f, Role.DIM)
+        sub.setPadding(0, ui.dp(4), 0, ui.dp(14))
         root.addView(sub)
 
         // preview
         val dm = act.resources.displayMetrics
-        val pw = dp(200)
+        val pw = ui.dp(200)
         val ph = pw * dm.heightPixels / dm.widthPixels
         preview = ImageView(act)
         preview.scaleType = ImageView.ScaleType.CENTER_CROP
-        preview.background = glass(22)
+        ui.glassBg(preview, 22)
         preview.outlineProvider = ViewOutlineProvider.BACKGROUND
         preview.clipToOutline = true
         val pl = LinearLayout.LayoutParams(pw, ph)
@@ -146,7 +100,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         nav.gravity = Gravity.CENTER
         val prev = chip("‹ Prev")
         val nxt = chip("Next ›")
-        sampleLabel = label("", 13f, dim)
+        sampleLabel = ui.label("", 13f, Role.DIM)
         sampleLabel.gravity = Gravity.CENTER
         prev.setOnClickListener {
             sampleIndex--
@@ -157,50 +111,52 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             renderPreview()
         }
         nav.addView(prev)
-        nav.addView(sampleLabel, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
+        nav.addView(sampleLabel, LinearLayout.LayoutParams(ui.dp(110), ui.WRAP))
         nav.addView(nxt)
-        root.addView(nav, mw(12, 18))
+        root.addView(nav, ui.mw(12, 18))
 
         // on / off
         val card = LinearLayout(act)
         card.orientation = LinearLayout.VERTICAL
-        card.background = glass(24)
-        card.setPadding(dp(18), dp(16), dp(18), dp(16))
+        card.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
+        ui.glassBg(card, 24)
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
-        enRow.addView(label("Show typography", 17f, white, true),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        enRow.addView(ui.label("Show typography", 17f, Role.TEXT, true),
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sw = Switch(act)
         sw.isChecked = draft.enabled
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        sw.thumbTintList = ColorStateList(states, intArrayOf(lime, 0xFFB7C9BF.toInt()))
-        sw.trackTintList = ColorStateList(states, intArrayOf(0x66A3FF8A, 0x55FFFFFF))
+        binder.bind { p ->
+            sw.thumbTintList = ColorStateList(states, intArrayOf(p.accent, 0xFFB7C9BF.toInt()))
+            sw.trackTintList = ColorStateList(states, intArrayOf((p.accent and 0x00FFFFFF) or 0x66000000, 0x55FFFFFF))
+        }
         sw.setOnCheckedChangeListener { _, on ->
             draft = draft.copy(enabled = on)
-            ui.removeCallbacks(previewJob)
-            ui.postDelayed(previewJob, 120)
+            handler.removeCallbacks(previewJob)
+            handler.postDelayed(previewJob, 120)
         }
         enRow.addView(sw)
         card.addView(enRow)
-        val hint = label("Text colour adapts only when a cover is too bright or busy to read.", 12f, dim)
-        hint.setPadding(0, dp(10), 0, 0)
+        val hint = ui.label("Text colour adapts only when a cover is too bright or busy to read.", 12f, Role.DIM)
+        hint.setPadding(0, ui.dp(10), 0, 0)
         card.addView(hint)
-        root.addView(card, mw(0, 18))
+        root.addView(card, ui.mw(0, 18))
 
-        val apply = label("Apply to wallpaper", 17f, onLime, true)
+        val apply = ui.label("Apply to wallpaper", 17f, Role.ON_ACCENT, true)
         apply.gravity = Gravity.CENTER
-        apply.background = rounded(lime, 28)
-        apply.setPadding(dp(20), dp(16), dp(20), dp(16))
+        apply.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16))
+        ui.solidBg(apply, 28) { it.accent }
         apply.setOnClickListener {
             TypoSettings.save(act, draft)
             ArtState.refresh()
             Toast.makeText(act, "Applied to your wallpaper", Toast.LENGTH_SHORT).show()
         }
-        root.addView(apply, mw())
+        root.addView(apply, ui.mw())
 
         val sv = ScrollView(act)
-        sv.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bgTop, bgBottom))
+        ui.pageBg(sv)
         sv.addView(root)
         renderPreview()
         return sv
@@ -231,7 +187,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                 val res = TypographyRenderer.compose(
                     act.applicationContext, s.art, s.title, s.artist, s.album, s.key, w, h, cfg
                 )
-                ui.post {
+                handler.post {
                     if (my == token) preview.setImageBitmap(res.bitmap)
                 }
             } catch (t: Throwable) {
