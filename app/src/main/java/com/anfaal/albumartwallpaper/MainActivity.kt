@@ -1,7 +1,5 @@
 package com.anfaal.albumartwallpaper
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ComponentName
@@ -10,11 +8,9 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Path
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,86 +18,108 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import kotlin.math.min
 
-// Petal, the flower mascot
-class PetalView(context: Context) : View(context) {
+// The sparkle logo: a big four-point star with two small ones
+class SparkleView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val coral = Color.parseColor("#F66A50")
-    private val ink = Color.parseColor("#1E1A1A")
+
+    private fun star(cx: Float, cy: Float, r: Float): Path {
+        val p = Path()
+        p.moveTo(cx, cy - r)
+        p.cubicTo(cx + r * 0.07f, cy - r * 0.40f, cx + r * 0.40f, cy - r * 0.07f, cx + r, cy)
+        p.cubicTo(cx + r * 0.40f, cy + r * 0.07f, cx + r * 0.07f, cy + r * 0.40f, cx, cy + r)
+        p.cubicTo(cx - r * 0.07f, cy + r * 0.40f, cx - r * 0.40f, cy + r * 0.07f, cx - r, cy)
+        p.cubicTo(cx - r * 0.40f, cy - r * 0.07f, cx - r * 0.07f, cy - r * 0.40f, cx, cy - r)
+        p.close()
+        return p
+    }
 
     override fun onDraw(canvas: Canvas) {
-        val s = minOf(width, height).toFloat()
-        val cx = width / 2f
-        val cy = height / 2f
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val s = min(w, h)
         paint.style = Paint.Style.FILL
-        paint.color = coral
-        for (i in 0 until 8) {
-            val a = Math.toRadians(i * 45.0)
-            val px = cx + (s * 0.30 * Math.cos(a)).toFloat()
-            val py = cy + (s * 0.30 * Math.sin(a)).toFloat()
-            canvas.drawCircle(px, py, s * 0.17f, paint)
-        }
-        canvas.drawCircle(cx, cy, s * 0.30f, paint)
-
-        val ex = s * 0.115f
-        val ey = cy - s * 0.03f
-        val er = s * 0.11f
-        for (dx in floatArrayOf(-ex, ex)) {
-            paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
-            canvas.drawCircle(cx + dx, ey, er, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = s * 0.018f
-            paint.color = ink
-            canvas.drawCircle(cx + dx, ey, er, paint)
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(cx + dx + s * 0.015f, ey + s * 0.02f, s * 0.055f, paint)
-        }
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = s * 0.022f
-        canvas.drawArc(
-            RectF(cx - s * 0.08f, cy + s * 0.02f, cx + s * 0.08f, cy + s * 0.14f),
-            20f, 140f, false, paint
-        )
+        paint.color = Color.argb(45, 163, 255, 138)
+        canvas.drawPath(star(w * 0.62f, h * 0.50f, s * 0.62f), paint)
+        paint.color = Color.parseColor("#A3FF8A")
+        canvas.drawPath(star(w * 0.62f, h * 0.50f, s * 0.42f), paint)
+        canvas.drawPath(star(w * 0.20f, h * 0.80f, s * 0.17f), paint)
+        canvas.drawPath(star(w * 0.30f, h * 0.16f, s * 0.09f), paint)
     }
 }
 
-class Tile(val status: TextView, val done: () -> Boolean)
+class Tile(val chip: TextView, val done: () -> Boolean)
 
 class MainActivity : Activity() {
 
-    private val cream = Color.parseColor("#FEF4E4")
-    private val coral = Color.parseColor("#F66A50")
-    private val ink = Color.parseColor("#2A2323")
-    private val dim = Color.parseColor("#8A7F78")
-    private val green = Color.parseColor("#2FBF71")
+    private val bgTop = Color.parseColor("#0F4A38")
+    private val bgBottom = Color.parseColor("#051C15")
+    private val lime = Color.parseColor("#A3FF8A")
+    private val white = Color.WHITE
+    private val dim = Color.parseColor("#9DB8AC")
+    private val onLime = Color.parseColor("#06231B")
+    private val warn = Color.parseColor("#FF8A7A")
 
-    private lateinit var petal: PetalView
+    private val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+    private val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+
     private lateinit var dot: View
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
     private lateinit var typoSub: TextView
+    private lateinit var setupCount: TextView
     private val tiles = mutableListOf<Tile>()
-    private var bob: ObjectAnimator? = null
+    private val fontCache = HashMap<String, Typeface>()
     private var homeView: View? = null
     private var screen: TypographyScreen? = null
     private var inTypo = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun rounded(color: Int, radiusDp: Int, oval: Boolean = false): GradientDrawable {
+    private fun font(bold: Boolean): Typeface {
+        val key = if (bold) "sb" else "m"
+        fontCache[key]?.let { return it }
+        val tf = try {
+            Typeface.createFromAsset(assets, "fonts/" + (if (bold) "Poppins-SemiBold.ttf" else "Poppins-Medium.ttf"))
+        } catch (e: Exception) {
+            Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        }
+        fontCache[key] = tf
+        return tf
+    }
+
+    private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
         val d = GradientDrawable()
         d.setColor(color)
-        if (oval) d.setShape(GradientDrawable.OVAL) else d.cornerRadius = dp(radiusDp).toFloat()
+        d.cornerRadius = dp(radiusDp).toFloat()
+        return d
+    }
+
+    private fun circle(color: Int): GradientDrawable {
+        val d = GradientDrawable()
+        d.setColor(color)
+        d.setShape(GradientDrawable.OVAL)
+        return d
+    }
+
+    // frosted glass card: faint white fill + thin light border
+    private fun glass(radiusDp: Int, fill: Int = 0x14FFFFFF): GradientDrawable {
+        val d = GradientDrawable()
+        d.setColor(fill)
+        d.cornerRadius = dp(radiusDp).toFloat()
+        d.setStroke(dp(1), 0x2EFFFFFF)
         return d
     }
 
@@ -110,13 +128,12 @@ class MainActivity : Activity() {
         tv.text = t
         tv.textSize = size
         tv.setTextColor(color)
-        tv.typeface = Typeface.create("sans-serif-rounded", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        tv.typeface = font(bold)
         return tv
     }
 
     private fun mw(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        val p = LinearLayout.LayoutParams(MATCH, WRAP)
         p.topMargin = dp(top)
         p.bottomMargin = dp(bottom)
         return p
@@ -141,125 +158,122 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun tile(
+    private fun setupCard(
         icon: String, title: String, sub: String,
-        main: String, shadow: String, tilt: Float,
         done: () -> Boolean, action: () -> Unit
     ): View {
-        val t = LinearLayout(this)
-        t.orientation = LinearLayout.VERTICAL
-        t.gravity = Gravity.CENTER
-        t.setPadding(dp(10), dp(12), dp(10), dp(16))
-        val m = rounded(Color.parseColor(main), 22)
-        val s = rounded(Color.parseColor(shadow), 22)
-        val ld = LayerDrawable(arrayOf<Drawable>(s, m))
-        ld.setLayerInset(1, 0, 0, 0, dp(5))
-        t.background = ld
-        t.rotation = tilt
-        t.isClickable = true
-        t.setOnClickListener { action() }
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = glass(24)
+        c.setPadding(dp(16), dp(16), dp(16), dp(16))
+        c.minimumHeight = dp(160)
+        c.isClickable = true
+        c.setOnClickListener { action() }
 
-        val i = label(icon, 30f, Color.WHITE)
-        i.gravity = Gravity.CENTER
-        t.addView(i)
-        val tt = label(title, 16f, Color.WHITE, true)
-        tt.gravity = Gravity.CENTER
-        t.addView(tt)
-        val ss = label(sub, 12f, Color.parseColor("#E6FFFFFF"))
-        ss.gravity = Gravity.CENTER
-        t.addView(ss)
+        val ic = label(icon, 18f, white)
+        ic.gravity = Gravity.CENTER
+        ic.background = circle(0x26FFFFFF)
+        c.addView(ic, LinearLayout.LayoutParams(dp(40), dp(40)))
 
-        val st = label("", 13f, Color.WHITE, true)
-        st.gravity = Gravity.CENTER
-        st.setPadding(dp(12), dp(4), dp(12), dp(4))
-        val sp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        sp.topMargin = dp(8)
-        t.addView(st, sp)
+        val t = label(title, 15f, white, true)
+        t.setPadding(0, dp(12), 0, 0)
+        c.addView(t)
+        c.addView(label(sub, 12f, dim))
 
-        tiles.add(Tile(st, done))
-        return t
+        val chip = label("", 12f, white, true)
+        chip.gravity = Gravity.CENTER
+        chip.setPadding(dp(12), dp(5), dp(12), dp(5))
+        val cp = LinearLayout.LayoutParams(WRAP, WRAP)
+        cp.topMargin = dp(12)
+        c.addView(chip, cp)
+
+        tiles.add(Tile(chip, done))
+        return c
     }
 
-    private fun tileLp(): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(0, dp(158), 1f)
-        p.setMargins(dp(7), dp(7), dp(7), dp(7))
+    private fun gridLp(): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(0, WRAP, 1f)
+        p.setMargins(dp(6), dp(6), dp(6), dp(6))
         return p
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        window.statusBarColor = cream
-        window.navigationBarColor = cream
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.statusBarColor = bgTop
+        window.navigationBarColor = bgBottom
+        window.decorView.systemUiVisibility = 0
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.gravity = Gravity.CENTER_HORIZONTAL
         root.setPadding(dp(20), dp(28), dp(20), dp(28))
 
-        root.addView(label("Coverwall", 26f, coral, true))
+        // hero: big heading with one lime word, sparkle logo on the right
+        val hero = FrameLayout(this)
+        val heading = label("", 34f, white, true)
+        val text = SpannableString("Every song\nbecomes your\nwallpaper")
+        val start = text.indexOf("wallpaper")
+        text.setSpan(ForegroundColorSpan(lime), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        heading.text = text
+        heading.setLineSpacing(0f, 1.05f)
+        hero.addView(heading, FrameLayout.LayoutParams(WRAP, WRAP))
+        val sparkle = SparkleView(this)
+        val spl = FrameLayout.LayoutParams(dp(96), dp(96))
+        spl.gravity = Gravity.TOP or Gravity.END
+        hero.addView(sparkle, spl)
+        root.addView(hero, mw(8, 8))
 
-        petal = PetalView(this)
-        val pl = LinearLayout.LayoutParams(dp(150), dp(150))
-        pl.topMargin = dp(10)
-        root.addView(petal, pl)
-
-        val hi = label("Hi, I'm Petal!", 26f, ink, true)
-        hi.gravity = Gravity.CENTER
-        root.addView(hi)
-        val sub = label("I paint your wallpaper with the cover of every song you play.", 15f, dim)
-        sub.gravity = Gravity.CENTER
-        sub.setPadding(dp(16), dp(6), dp(16), dp(18))
+        val sub = label("Coverwall paints your home and lock screen with the cover of whatever you're playing on Spotify.", 14f, dim)
+        sub.setPadding(0, dp(4), dp(24), dp(22))
         root.addView(sub)
 
-        // Status card
+        // status card
         val card = LinearLayout(this)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
-        card.background = rounded(Color.WHITE, 22)
+        card.background = glass(24)
         card.setPadding(dp(18), dp(16), dp(18), dp(16))
-        card.elevation = dp(2).toFloat()
         dot = View(this)
         val dl = LinearLayout.LayoutParams(dp(14), dp(14))
         dl.rightMargin = dp(14)
         card.addView(dot, dl)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        statusTitle = label("", 17f, ink, true)
-        statusSub = label("", 13f, dim)
+        statusTitle = label("", 16f, white, true)
+        statusSub = label("", 12f, dim)
         col.addView(statusTitle)
         col.addView(statusSub)
         card.addView(col)
         root.addView(card, mw(0, 24))
 
-        val pick = label("Pick your setup", 20f, ink, true)
-        pick.gravity = Gravity.CENTER
-        root.addView(pick, mw(0, 10))
+        // setup section
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("Setup", 18f, white, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        setupCount = label("", 13f, lime, true)
+        head.addView(setupCount)
+        head.setPadding(dp(4), 0, dp(4), dp(8))
+        root.addView(head, mw())
 
         val row1 = LinearLayout(this)
         row1.orientation = LinearLayout.HORIZONTAL
-        row1.addView(tile("🔔", "Notifications", "See what's playing",
-            "#3F8CE4", "#2D6BB8", -2f, { notifOn() }) {
+        row1.addView(setupCard("🔔", "Notifications", "See what's playing", { notifOn() }) {
             startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        }, tileLp())
-        row1.addView(tile("🔋", "Battery", "Stay awake in background",
-            "#4CC9A0", "#34A07C", 2f,
+        }, gridLp())
+        row1.addView(setupCard("🔋", "Battery", "Stay awake in background",
             { (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName) }) {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                 Uri.parse("package:$packageName")))
-        }, tileLp())
+        }, gridLp())
         root.addView(row1, mw())
 
         val row2 = LinearLayout(this)
         row2.orientation = LinearLayout.HORIZONTAL
-        row2.addView(tile("🖼️", "Default image", "Shown when music stops",
-            "#8E7BE0", "#6C5BBE", 2f, { File(filesDir, "default.jpg").exists() }) {
+        row2.addView(setupCard("🖼️", "Default image", "Shown when music stops",
+            { File(filesDir, "default.jpg").exists() }) {
             pickImage()
-        }, tileLp())
-        row2.addView(tile("✨", "Live wallpaper", "Home + lock screen",
-            "#D94F86", "#B03A68", -2f,
+        }, gridLp())
+        row2.addView(setupCard("✨", "Live wallpaper", "Home + lock screen",
             { WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName }) {
             try {
                 startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
@@ -268,31 +282,33 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             }
-        }, tileLp())
+        }, gridLp())
         root.addView(row2, mw())
 
-        // Typography card
+        // typography card
         val typo = LinearLayout(this)
         typo.orientation = LinearLayout.HORIZONTAL
         typo.gravity = Gravity.CENTER_VERTICAL
-        typo.background = rounded(Color.WHITE, 22)
+        typo.background = glass(24)
         typo.setPadding(dp(18), dp(16), dp(18), dp(16))
-        typo.elevation = dp(2).toFloat()
         typo.isClickable = true
         typo.setOnClickListener { openTypography() }
         val tcol = LinearLayout(this)
         tcol.orientation = LinearLayout.VERTICAL
-        tcol.addView(label("Now Playing Typography", 17f, ink, true))
-        typoSub = label("", 13f, dim)
+        tcol.addView(label("Now Playing Typography", 16f, white, true))
+        typoSub = label("", 12f, dim)
         tcol.addView(typoSub)
-        typo.addView(tcol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        typo.addView(label("›", 24f, dim))
-        root.addView(typo, mw(14, 0))
+        typo.addView(tcol, LinearLayout.LayoutParams(0, WRAP, 1f))
+        typo.addView(label("›", 26f, lime, true))
+        root.addView(typo, mw(12, 0))
 
-        val open = label("Open Spotify", 18f, Color.WHITE, true)
-        open.gravity = Gravity.CENTER
-        open.background = rounded(coral, 28)
-        open.setPadding(dp(20), dp(16), dp(20), dp(16))
+        // open Spotify: glass pill with a lime arrow circle
+        val open = LinearLayout(this)
+        open.orientation = LinearLayout.HORIZONTAL
+        open.gravity = Gravity.CENTER_VERTICAL
+        open.background = glass(40, 0x1FFFFFFF)
+        open.setPadding(dp(8), dp(8), dp(8), dp(8))
+        open.isClickable = true
         open.setOnClickListener {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")))
@@ -300,17 +316,23 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Spotify isn't installed", Toast.LENGTH_SHORT).show()
             }
         }
-        root.addView(open, mw(20, 14))
+        val arrow = label("→", 20f, onLime, true)
+        arrow.gravity = Gravity.CENTER
+        arrow.background = circle(lime)
+        open.addView(arrow, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val openText = label("Open Spotify", 17f, white, true)
+        openText.gravity = Gravity.CENTER
+        open.addView(openText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        root.addView(open, mw(24, 14))
 
         val tip = label("Tip: in the live wallpaper step, choose Home and lock screens. " +
-                "Pause your music for a few seconds and your default image fades back.",
-            13f, dim)
+                "Pause your music for a few seconds and your default image fades back.", 12f, dim)
         tip.gravity = Gravity.CENTER
         tip.setPadding(dp(10), dp(4), dp(10), 0)
         root.addView(tip)
 
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(cream)
+        scroll.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bgTop, bgBottom))
         scroll.isFillViewport = true
         scroll.addView(root)
         homeView = scroll
@@ -339,15 +361,19 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val on = notifOn()
-        dot.background = rounded(if (on) green else coral, 0, true)
+        dot.background = circle(if (on) lime else warn)
         statusTitle.text = if (on) "Listening for music" else "Notification access is off"
         statusSub.text = if (on) "Play a song on Spotify and I'll do the rest"
         else "Tap the Notifications card to turn it on"
+        var ready = 0
         for (t in tiles) {
             val d = t.done()
-            t.status.text = if (d) "✓ Done" else "Tap to set up"
-            t.status.background = rounded(Color.parseColor(if (d) "#40FFFFFF" else "#26000000"), 14)
+            if (d) ready++
+            t.chip.text = if (d) "✓ Done" else "Set up"
+            t.chip.setTextColor(if (d) onLime else white)
+            t.chip.background = rounded(if (d) lime else 0x26FFFFFF, 14)
         }
+        setupCount.text = ready.toString() + " of " + tiles.size + " ready"
         val c = TypoSettings.load(this)
         typoSub.text = if (c.enabled) "On · title and artist on your wallpaper" else "Off"
     }
@@ -374,17 +400,5 @@ class MainActivity : Activity() {
         if (!inTypo) refresh()
         if (notifOn()) NotificationListenerService.requestRebind(
             ComponentName(this, ArtListenerService::class.java))
-        val a = ObjectAnimator.ofFloat(petal, "translationY", 0f, -dp(8).toFloat(), 0f)
-        a.duration = 1800
-        a.repeatCount = ValueAnimator.INFINITE
-        a.interpolator = AccelerateDecelerateInterpolator()
-        a.start()
-        bob = a
-    }
-
-    override fun onPause() {
-        super.onPause()
-        bob?.cancel()
-        petal.translationY = 0f
     }
 }
