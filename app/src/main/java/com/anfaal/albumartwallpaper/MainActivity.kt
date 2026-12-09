@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -213,58 +212,11 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun ambientBlob(size: Int): View {
-        val v = View(this)
-        val lp = FrameLayout.LayoutParams(
-            ui.dp(size),
-            ui.dp(size)
-        )
-        lp.gravity = Gravity.TOP or Gravity.END
-        blurTarget.addView(v, lp)
-        return v
-    }
-
     private fun setupBackdrop() {
+        // Clean background with no oversized decorative blobs.
+        // Glass cards will blur this underlying page surface.
         blurTarget = BlurTarget(this)
         ui.pageBg(blurTarget)
-
-        val glowOne = ambientBlob(300)
-        val glowTwo = ambientBlob(230)
-        val glowThree = ambientBlob(180)
-
-        binder.bind { p ->
-            glowOne.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor((p.accent and 0x00FFFFFF) or (65 shl 24))
-            }
-
-            glowTwo.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor((p.chipFill and 0x00FFFFFF) or (95 shl 24))
-            }
-
-            glowThree.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor((p.accent and 0x00FFFFFF) or (38 shl 24))
-            }
-        }
-
-        glowOne.translationX = ui.dp(100).toFloat()
-        glowOne.translationY = ui.dp(120).toFloat()
-
-        val glowTwoParams = glowTwo.layoutParams as FrameLayout.LayoutParams
-glowTwoParams.gravity = Gravity.BOTTOM or Gravity.START
-glowTwo.layoutParams = glowTwoParams
-
-val glowThreeParams = glowThree.layoutParams as FrameLayout.LayoutParams
-glowThreeParams.gravity = Gravity.CENTER
-glowThree.layoutParams = glowThreeParams 
-        glowTwo.translationX = ui.dp(-70).toFloat()
-        glowTwo.translationY = ui.dp(-220).toFloat()
-
-        
-        glowThree.translationX = ui.dp(100).toFloat()
-        glowThree.translationY = ui.dp(200).toFloat()
     }
 
     override fun onCreate(b: Bundle?) {
@@ -347,7 +299,6 @@ glowThree.layoutParams = glowThreeParams
         sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(22))
         root.addView(sub)
 
-        // Now playing glass surface
         val np = LinearLayout(this)
         np.orientation = LinearLayout.HORIZONTAL
         np.gravity = Gravity.CENTER_VERTICAL
@@ -388,7 +339,6 @@ glowThree.layoutParams = glowThreeParams
             ui.mw(0, 14)
         )
 
-        // Status glass surface
         val card = LinearLayout(this)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
@@ -425,7 +375,6 @@ glowThree.layoutParams = glowThreeParams
             ui.mw(0, 24)
         )
 
-        // Setup section
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
@@ -526,7 +475,6 @@ glowThree.layoutParams = glowThreeParams
 
         root.addView(row2, ui.mw())
 
-        // Typography and Dynamic Theme
         val typo = navCard("Now Playing Typography")
         typoSub = typo.second
         typo.first.setOnClickListener {
@@ -541,7 +489,6 @@ glowThree.layoutParams = glowThreeParams
         }
         root.addView(theme.first, ui.mw(12, 0))
 
-        // Open Spotify
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
