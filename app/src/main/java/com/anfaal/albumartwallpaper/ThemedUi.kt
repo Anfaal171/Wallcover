@@ -6,8 +6,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import eightbitlab.com.blurview.BlurTarget
+import eightbitlab.com.blurview.BlurView
 
 class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
@@ -104,7 +107,44 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         return LayerDrawable(arrayOf(base, reflection))
     }
 
-    // Layered Liquid Glass surface with translucent fill and reflection.
+    // Creates a real blurred glass surface.
+    // The supplied content stays sharp above the blurred background.
+    fun glassSurface(
+        target: BlurTarget,
+        content: View,
+        radiusDp: Int,
+        strong: Boolean = false
+    ): BlurView {
+        val blur = BlurView(ctx)
+
+        blur.addView(
+            content,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        binder.bind { p ->
+            blur.background = glassDrawable(
+                p.glassFill,
+                p.glassStroke,
+                radiusDp,
+                strong
+            )
+        }
+
+        blur.outlineProvider = ViewOutlineProvider.BACKGROUND
+        blur.clipToOutline = true
+        blur.elevation = dp(if (strong) 8 else 5).toFloat()
+
+        blur.setupWith(target)
+            .setBlurRadius(if (strong) 24f else 18f)
+
+        return blur
+    }
+
+    // Retained for screens not yet migrated to real BlurView surfaces.
     fun glassBg(
         v: View,
         radiusDp: Int,
