@@ -252,11 +252,17 @@ class MainActivity : Activity() {
         glowOne.translationX = ui.dp(100).toFloat()
         glowOne.translationY = ui.dp(120).toFloat()
 
-        glowTwo.gravity = Gravity.BOTTOM or Gravity.START
+        val glowTwoParams = glowTwo.layoutParams as FrameLayout.LayoutParams
+glowTwoParams.gravity = Gravity.BOTTOM or Gravity.START
+glowTwo.layoutParams = glowTwoParams
+
+val glowThreeParams = glowThree.layoutParams as FrameLayout.LayoutParams
+glowThreeParams.gravity = Gravity.CENTER
+glowThree.layoutParams = glowThreeParams 
         glowTwo.translationX = ui.dp(-70).toFloat()
         glowTwo.translationY = ui.dp(-220).toFloat()
 
-        glowThree.gravity = Gravity.CENTER
+        
         glowThree.translationX = ui.dp(100).toFloat()
         glowThree.translationY = ui.dp(200).toFloat()
     }
