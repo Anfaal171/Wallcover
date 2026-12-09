@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,10 +29,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import eightbitlab.com.blurview.BlurTarget
 import java.io.File
 import kotlin.math.min
 
-// The sparkle logo: a big four-point star with two small ones. Its colour follows the theme.
 class SparkleView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
     private val binder = ThemeBinder()
     private val ui = ThemedUi(this, binder)
 
+    private lateinit var blurTarget: BlurTarget
     private lateinit var dot: View
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
@@ -84,50 +86,67 @@ class MainActivity : Activity() {
     private lateinit var cover: ImageView
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
+
     private val tiles = mutableListOf<Tile>()
     private var homeView: View? = null
     private var screen: SubScreen? = null
     private var notifState = false
     private var lastLight = false
 
-    // the existing song detection tells us (through ArtState) when the song changes
-    private val artListener: () -> Unit = { runOnUiThread { updateNowPlaying() } }
+    private val artListener: () -> Unit = {
+        runOnUiThread { updateNowPlaying() }
+    }
 
     private fun notifOn() =
-        Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-            ?.contains(packageName) == true
+        Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        )?.contains(packageName) == true
 
-    // Opens the Photos / Gallery picker
     private fun pickImage() {
         try {
             val i = if (Build.VERSION.SDK_INT >= 33)
                 Intent(MediaStore.ACTION_PICK_IMAGES)
             else
-                Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                Intent(
+                    Intent.ACTION_PICK,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                )
             startActivityForResult(i, 1)
         } catch (e: Exception) {
             val i = Intent(Intent.ACTION_GET_CONTENT)
             i.type = "image/*"
-            startActivityForResult(Intent.createChooser(i, "Choose image"), 1)
+            startActivityForResult(
+                Intent.createChooser(i, "Choose image"),
+                1
+            )
         }
     }
 
     private fun setupCard(
-        icon: String, title: String, sub: String,
-        done: () -> Boolean, action: () -> Unit
+        icon: String,
+        title: String,
+        sub: String,
+        done: () -> Boolean,
+        action: () -> Unit
     ): View {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+        c.setPadding(
+            ui.dp(16), ui.dp(16),
+            ui.dp(16), ui.dp(16)
+        )
         c.minimumHeight = ui.dp(160)
-        ui.glassBg(c, 24)
         c.isClickable = true
         c.setOnClickListener { action() }
 
         val ic = ui.label(icon, 18f, Role.TEXT)
         ic.gravity = Gravity.CENTER
         ui.circleBg(ic) { it.chipFill }
-        c.addView(ic, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+        c.addView(
+            ic,
+            LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+        )
 
         val t = ui.label(title, 15f, Role.TEXT, true)
         t.setPadding(0, ui.dp(12), 0, 0)
@@ -136,139 +155,280 @@ class MainActivity : Activity() {
 
         val chip = ui.label("", 12f, Role.TEXT, true)
         chip.gravity = Gravity.CENTER
-        chip.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5))
+        chip.setPadding(
+            ui.dp(12), ui.dp(5),
+            ui.dp(12), ui.dp(5)
+        )
+
         val tile = Tile(chip, done)
         tiles.add(tile)
+
         binder.bind { p ->
             chip.setTextColor(if (tile.isDone) p.onAccent else p.text)
-            chip.background = ui.rounded(if (tile.isDone) p.accent else p.chipFill, 14)
+            chip.background = ui.rounded(
+                if (tile.isDone) p.accent else p.chipFill,
+                14
+            )
         }
+
         val cp = LinearLayout.LayoutParams(ui.WRAP, ui.WRAP)
         cp.topMargin = ui.dp(12)
         c.addView(chip, cp)
-        return c
+
+        return ui.glassSurface(blurTarget, c, 24)
     }
 
     private fun gridLp(): LinearLayout.LayoutParams {
         val p = LinearLayout.LayoutParams(0, ui.WRAP, 1f)
-        p.setMargins(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
+        p.setMargins(
+            ui.dp(6), ui.dp(6),
+            ui.dp(6), ui.dp(6)
+        )
         return p
     }
 
-    // a tappable glass row: title + subtitle + arrow
     private fun navCard(title: String): Pair<View, TextView> {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-        ui.glassBg(row, 24)
+        row.setPadding(
+            ui.dp(18), ui.dp(16),
+            ui.dp(18), ui.dp(16)
+        )
         row.isClickable = true
+
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.addView(ui.label(title, 16f, Role.TEXT, true))
+
         val subText = ui.label("", 12f, Role.DIM)
         col.addView(subText)
+
         row.addView(col, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         row.addView(ui.label("›", 26f, Role.ACCENT, true))
-        return Pair(row, subText)
+
+        return Pair(
+            ui.glassSurface(blurTarget, row, 24),
+            subText
+        )
+    }
+
+    private fun ambientBlob(size: Int): View {
+        val v = View(this)
+        val lp = FrameLayout.LayoutParams(
+            ui.dp(size),
+            ui.dp(size)
+        )
+        lp.gravity = Gravity.TOP or Gravity.END
+        blurTarget.addView(v, lp)
+        return v
+    }
+
+    private fun setupBackdrop() {
+        blurTarget = BlurTarget(this)
+        ui.pageBg(blurTarget)
+
+        val glowOne = ambientBlob(300)
+        val glowTwo = ambientBlob(230)
+        val glowThree = ambientBlob(180)
+
+        binder.bind { p ->
+            glowOne.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor((p.accent and 0x00FFFFFF) or (65 shl 24))
+            }
+
+            glowTwo.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor((p.chipFill and 0x00FFFFFF) or (95 shl 24))
+            }
+
+            glowThree.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor((p.accent and 0x00FFFFFF) or (38 shl 24))
+            }
+        }
+
+        glowOne.translationX = ui.dp(100).toFloat()
+        glowOne.translationY = ui.dp(120).toFloat()
+
+        glowTwo.gravity = Gravity.BOTTOM or Gravity.START
+        glowTwo.translationX = ui.dp(-70).toFloat()
+        glowTwo.translationY = ui.dp(-220).toFloat()
+
+        glowThree.gravity = Gravity.CENTER
+        glowThree.translationX = ui.dp(100).toFloat()
+        glowThree.translationY = ui.dp(200).toFloat()
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         ThemeManager.start(this)
 
-        // phone status bar and navigation bar follow the theme too
         binder.bind { p ->
             window.statusBarColor = p.bgTop
             window.navigationBarColor = p.bgBottom
+
             val light = !p.dark
             if (light != lastLight) {
                 lastLight = light
                 window.decorView.systemUiVisibility =
-                    if (light) (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) else 0
+                    if (light) (
+                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                        View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    ) else 0
             }
         }
 
+        val frame = FrameLayout(this)
+        setupBackdrop()
+
+        frame.addView(
+            blurTarget,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(ui.dp(20), ui.dp(28), ui.dp(20), ui.dp(28))
+        root.setPadding(
+            ui.dp(20), ui.dp(28),
+            ui.dp(20), ui.dp(28)
+        )
 
-        // hero: big heading with one accent word, sparkle logo on the right
         val hero = FrameLayout(this)
         val heading = TextView(this)
         heading.textSize = 34f
         heading.typeface = ui.font(true)
         heading.setLineSpacing(0f, 1.05f)
+
         binder.bind { p ->
-            val s = SpannableString("Every song\nbecomes your\nwallpaper")
-            s.setSpan(ForegroundColorSpan(p.accent), s.indexOf("wallpaper"), s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val s = SpannableString(
+                "Every song\nbecomes your\nwallpaper"
+            )
+            s.setSpan(
+                ForegroundColorSpan(p.accent),
+                s.indexOf("wallpaper"),
+                s.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
             heading.text = s
             heading.setTextColor(p.text)
         }
-        hero.addView(heading, FrameLayout.LayoutParams(ui.WRAP, ui.WRAP))
+
+        hero.addView(
+            heading,
+            FrameLayout.LayoutParams(ui.WRAP, ui.WRAP)
+        )
+
         val sparkle = SparkleView(this)
         binder.bind { p -> sparkle.accent = p.accent }
-        val spl = FrameLayout.LayoutParams(ui.dp(96), ui.dp(96))
+
+        val spl = FrameLayout.LayoutParams(
+            ui.dp(96), ui.dp(96)
+        )
         spl.gravity = Gravity.TOP or Gravity.END
         hero.addView(sparkle, spl)
         root.addView(hero, ui.mw(8, 8))
 
-        val sub = ui.label("Coverwall paints your home and lock screen with the cover of whatever you're playing on Spotify.", 14f, Role.DIM)
+        val sub = ui.label(
+            "Coverwall paints your home and lock screen with the cover of whatever you're playing on Spotify.",
+            14f,
+            Role.DIM
+        )
         sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(22))
         root.addView(sub)
 
-        // now playing
+        // Now playing glass surface
         val np = LinearLayout(this)
         np.orientation = LinearLayout.HORIZONTAL
         np.gravity = Gravity.CENTER_VERTICAL
-        np.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
-        ui.glassBg(np, 24)
+        np.setPadding(
+            ui.dp(14), ui.dp(14),
+            ui.dp(14), ui.dp(14)
+        )
+
         cover = ImageView(this)
         cover.scaleType = ImageView.ScaleType.CENTER_CROP
         ui.solidBg(cover, 14) { it.chipFill }
         cover.outlineProvider = ViewOutlineProvider.BACKGROUND
         cover.clipToOutline = true
-        val cvl = LinearLayout.LayoutParams(ui.dp(64), ui.dp(64))
+
+        val cvl = LinearLayout.LayoutParams(
+            ui.dp(64), ui.dp(64)
+        )
         cvl.rightMargin = ui.dp(14)
         np.addView(cover, cvl)
+
         val npCol = LinearLayout(this)
         npCol.orientation = LinearLayout.VERTICAL
+
         npTitle = ui.label("", 16f, Role.TEXT, true)
         npTitle.maxLines = 1
         npTitle.ellipsize = TextUtils.TruncateAt.END
+
         npArtist = ui.label("", 13f, Role.DIM)
         npArtist.maxLines = 1
         npArtist.ellipsize = TextUtils.TruncateAt.END
+
         npCol.addView(npTitle)
         npCol.addView(npArtist)
         np.addView(npCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        root.addView(np, ui.mw(0, 14))
 
-        // status card
+        root.addView(
+            ui.glassSurface(blurTarget, np, 24),
+            ui.mw(0, 14)
+        )
+
+        // Status glass surface
         val card = LinearLayout(this)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
-        card.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-        ui.glassBg(card, 24)
+        card.setPadding(
+            ui.dp(18), ui.dp(16),
+            ui.dp(18), ui.dp(16)
+        )
+
         dot = View(this)
-        binder.bind { p -> dot.background = ui.circle(if (notifState) p.accent else p.warn) }
-        val dl = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
+        binder.bind { p ->
+            dot.background = ui.circle(
+                if (notifState) p.accent else p.warn
+            )
+        }
+
+        val dl = LinearLayout.LayoutParams(
+            ui.dp(14), ui.dp(14)
+        )
         dl.rightMargin = ui.dp(14)
         card.addView(dot, dl)
+
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
+
         statusTitle = ui.label("", 16f, Role.TEXT, true)
         statusSub = ui.label("", 12f, Role.DIM)
+
         col.addView(statusTitle)
         col.addView(statusSub)
         card.addView(col)
-        root.addView(card, ui.mw(0, 24))
 
-        // setup section
+        root.addView(
+            ui.glassSurface(blurTarget, card, 24),
+            ui.mw(0, 24)
+        )
+
+        // Setup section
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.addView(ui.label("Setup", 18f, Role.TEXT, true), LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+        head.addView(
+            ui.label("Setup", 18f, Role.TEXT, true),
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
+        )
+
         setupCount = ui.label("", 13f, Role.ACCENT, true)
         head.addView(setupCount)
         head.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8))
@@ -276,80 +436,175 @@ class MainActivity : Activity() {
 
         val row1 = LinearLayout(this)
         row1.orientation = LinearLayout.HORIZONTAL
-        row1.addView(setupCard("🔔", "Notifications", "See what's playing", { notifOn() }) {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        }, gridLp())
-        row1.addView(setupCard("🔋", "Battery", "Stay awake in background",
-            { (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName) }) {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:$packageName")))
-        }, gridLp())
+
+        row1.addView(
+            setupCard(
+                "🔔",
+                "Notifications",
+                "See what's playing",
+                { notifOn() }
+            ) {
+                startActivity(
+                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                )
+            },
+            gridLp()
+        )
+
+        row1.addView(
+            setupCard(
+                "🔋",
+                "Battery",
+                "Stay awake in background",
+                {
+                    (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                        .isIgnoringBatteryOptimizations(packageName)
+                }
+            ) {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            },
+            gridLp()
+        )
+
         root.addView(row1, ui.mw())
 
         val row2 = LinearLayout(this)
         row2.orientation = LinearLayout.HORIZONTAL
-        row2.addView(setupCard("🖼️", "Default image", "Shown when music stops",
-            { File(filesDir, "default.jpg").exists() }) {
-            pickImage()
-        }, gridLp())
-        row2.addView(setupCard("✨", "Live wallpaper", "Home + lock screen",
-            { WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName }) {
-            try {
-                startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
-                    WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                    ComponentName(this, ArtWallpaperService::class.java)))
-            } catch (e: Exception) {
-                startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-            }
-        }, gridLp())
+
+        row2.addView(
+            setupCard(
+                "🖼️",
+                "Default image",
+                "Shown when music stops",
+                { File(filesDir, "default.jpg").exists() }
+            ) {
+                pickImage()
+            },
+            gridLp()
+        )
+
+        row2.addView(
+            setupCard(
+                "✨",
+                "Live wallpaper",
+                "Home + lock screen",
+                {
+                    WallpaperManager.getInstance(this)
+                        .wallpaperInfo?.packageName == packageName
+                }
+            ) {
+                try {
+                    startActivity(
+                        Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                            .putExtra(
+                                WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                                ComponentName(
+                                    this,
+                                    ArtWallpaperService::class.java
+                                )
+                            )
+                    )
+                } catch (e: Exception) {
+                    startActivity(
+                        Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
+                    )
+                }
+            },
+            gridLp()
+        )
+
         root.addView(row2, ui.mw())
 
-        // typography + dynamic theme
+        // Typography and Dynamic Theme
         val typo = navCard("Now Playing Typography")
         typoSub = typo.second
-        typo.first.setOnClickListener { openScreen(TypographyScreen(this) { showHome() }) }
+        typo.first.setOnClickListener {
+            openScreen(TypographyScreen(this) { showHome() })
+        }
         root.addView(typo.first, ui.mw(12, 0))
 
         val theme = navCard("Dynamic Theme")
         themeSub = theme.second
-        theme.first.setOnClickListener { openScreen(ThemeScreen(this) { showHome() }) }
+        theme.first.setOnClickListener {
+            openScreen(ThemeScreen(this) { showHome() })
+        }
         root.addView(theme.first, ui.mw(12, 0))
 
-        // open Spotify: glass pill with an accent arrow circle
+        // Open Spotify
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
-        open.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
-        ui.glassBg(open, 40, true)
+        open.setPadding(
+            ui.dp(8), ui.dp(8),
+            ui.dp(8), ui.dp(8)
+        )
         open.isClickable = true
         open.setOnClickListener {
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")))
+                startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("spotify:"))
+                )
             } catch (e: Exception) {
-                Toast.makeText(this, "Spotify isn't installed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    "Spotify isn't installed",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
+
         val arrow = ui.label("→", 20f, Role.ON_ACCENT, true)
         arrow.gravity = Gravity.CENTER
         ui.circleBg(arrow) { it.accent }
-        open.addView(arrow, LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
+
+        open.addView(
+            arrow,
+            LinearLayout.LayoutParams(ui.dp(52), ui.dp(52))
+        )
+
         val openText = ui.label("Open Spotify", 17f, Role.TEXT, true)
         openText.gravity = Gravity.CENTER
-        open.addView(openText, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        root.addView(open, ui.mw(24, 14))
+        open.addView(
+            openText,
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
+        )
 
-        val tip = ui.label("Tip: in the live wallpaper step, choose Home and lock screens. " +
-                "Pause your music for a few seconds and your default image fades back.", 12f, Role.DIM)
+        root.addView(
+            ui.glassSurface(blurTarget, open, 40, true),
+            ui.mw(24, 14)
+        )
+
+        val tip = ui.label(
+            "Tip: in the live wallpaper step, choose Home and lock screens. " +
+                "Pause your music for a few seconds and your default image fades back.",
+            12f,
+            Role.DIM
+        )
         tip.gravity = Gravity.CENTER
         tip.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), 0)
         root.addView(tip)
 
         val scroll = ScrollView(this)
-        ui.pageBg(scroll)
+        scroll.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         scroll.isFillViewport = true
+        scroll.clipToPadding = false
         scroll.addView(root)
-        homeView = scroll
-        setContentView(scroll)
+
+        frame.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        homeView = frame
+        setContentView(frame)
     }
 
     private fun openScreen(s: SubScreen) {
@@ -373,6 +628,7 @@ class MainActivity : Activity() {
     private fun updateNowPlaying() {
         val n = ArtState.now
         val a = n.art
+
         if (a != null && n.title.isNotBlank()) {
             cover.setImageBitmap(a)
             npTitle.text = n.title
@@ -386,36 +642,65 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         notifState = notifOn()
-        statusTitle.text = if (notifState) "Listening for music" else "Notification access is off"
-        statusSub.text = if (notifState) "Play a song on Spotify and I'll do the rest"
-        else "Tap the Notifications card to turn it on"
+
+        statusTitle.text =
+            if (notifState) "Listening for music"
+            else "Notification access is off"
+
+        statusSub.text =
+            if (notifState) "Play a song on Spotify and I'll do the rest"
+            else "Tap the Notifications card to turn it on"
+
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
             if (t.isDone) ready++
         }
+
         setupCount.text = "$ready of ${tiles.size} ready"
+
         val c = TypoSettings.load(this)
-        typoSub.text = if (c.enabled) "On · title and artist on your wallpaper" else "Off"
+        typoSub.text =
+            if (c.enabled) "On · title and artist on your wallpaper"
+            else "Off"
+
         val tc = ThemeSettings.load(this)
-        themeSub.text = if (!tc.dynamic) "Off · original theme"
-        else if (tc.locked) "Locked"
-        else "On · follows the album art"
+        themeSub.text =
+            if (!tc.dynamic) "Off · original theme"
+            else if (tc.locked) "Locked"
+            else "On · follows the album art"
+
         binder.reapply()
     }
 
-    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+    override fun onActivityResult(
+        req: Int,
+        res: Int,
+        data: Intent?
+    ) {
         super.onActivityResult(req, res, data)
         val uri = data?.data
+
         if (req == 1 && res == RESULT_OK && uri != null) {
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    File(filesDir, "default.jpg").outputStream().use { input.copyTo(it) }
+                    File(filesDir, "default.jpg")
+                        .outputStream()
+                        .use { input.copyTo(it) }
                 }
+
                 ArtState.refresh()
-                Toast.makeText(this, "Default wallpaper saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    "Default wallpaper saved",
+                    Toast.LENGTH_SHORT
+                ).show()
             } catch (e: Exception) {
-                Toast.makeText(this, "Could not read that image", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    "Could not read that image",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             refresh()
         }
@@ -429,8 +714,12 @@ class MainActivity : Activity() {
         ArtState.listeners.add(artListener)
         updateNowPlaying()
         refresh()
-        if (notifOn()) NotificationListenerService.requestRebind(
-            ComponentName(this, ArtListenerService::class.java))
+
+        if (notifOn()) {
+            NotificationListenerService.requestRebind(
+                ComponentName(this, ArtListenerService::class.java)
+            )
+        }
     }
 
     override fun onPause() {
@@ -439,4 +728,4 @@ class MainActivity : Activity() {
         screen?.detach()
         ArtState.listeners.remove(artListener)
     }
-}
+} 
