@@ -1,3 +1,4 @@
+
 package com.anfaal.albumartwallpaper
 
 import android.content.Context
@@ -13,8 +14,10 @@ import eightbitlab.com.blurview.BlurTarget
 import eightbitlab.com.blurview.BlurView
 
 class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
+
     val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
     val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+
     private val fonts = HashMap<String, Typeface>()
 
     fun dp(v: Int): Int =
@@ -65,9 +68,11 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         tv.text = t
         tv.textSize = size
         tv.typeface = font(bold)
+
         binder.bind {
             tv.setTextColor(Role.color(role, it))
         }
+
         return tv
     }
 
@@ -82,39 +87,46 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
+
         val radius = dp(radiusDp).toFloat()
 
         val base = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                withAlpha(fill, if (strong) 75 else 52),
-                withAlpha(fill, if (strong) 42 else 28)
+                withAlpha(fill, if (strong) 28 else 18),
+                withAlpha(fill, if (strong) 18 else 10)
             )
         )
+
         base.cornerRadius = radius
-        base.setStroke(dp(1), stroke)
+        base.setStroke(
+            dp(1),
+            withAlpha(stroke, 90)
+        )
 
         val reflection = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                0x30FFFFFF,
-                0x12FFFFFF,
+                0x18FFFFFF,
+                0x08FFFFFF,
                 0x00FFFFFF
             )
         )
+
         reflection.cornerRadius = radius
 
         return LayerDrawable(arrayOf(base, reflection))
     }
 
-    // Creates a real blurred glass surface.
-    // The supplied content stays sharp above the blurred background.
+    // Creates a transparent blurred glass surface.
+    // Content placed inside the surface remains sharp.
     fun glassSurface(
         target: BlurTarget,
         content: View,
         radiusDp: Int,
         strong: Boolean = false
     ): BlurView {
+
         val blur = BlurView(ctx)
 
         blur.addView(
@@ -136,10 +148,10 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         blur.outlineProvider = ViewOutlineProvider.BACKGROUND
         blur.clipToOutline = true
-        blur.elevation = dp(if (strong) 8 else 5).toFloat()
+        blur.elevation = dp(if (strong) 6 else 4).toFloat()
 
         blur.setupWith(target)
-            .setBlurRadius(if (strong) 24f else 18f)
+            .setBlurRadius(if (strong) 16f else 12f)
 
         return blur
     }
@@ -150,6 +162,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean = false
     ) {
+
         binder.bind { p ->
             v.background = glassDrawable(
                 p.glassFill,
@@ -161,7 +174,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         v.outlineProvider = ViewOutlineProvider.BACKGROUND
         v.clipToOutline = true
-        v.elevation = dp(if (strong) 8 else 5).toFloat()
+        v.elevation = dp(if (strong) 6 else 4).toFloat()
     }
 
     fun solidBg(
@@ -198,4 +211,4 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         p.bottomMargin = dp(bottom)
         return p
     }
-} 
+}
