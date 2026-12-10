@@ -1,0 +1,320 @@
+package com.anfaal.albumartwallpaper
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
+
+data class VaultItem(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val createdAt: Long,
+    val favorite: Boolean,
+    val image: File
+)
+
+object WallpaperVault {
+    private const val PREFS = "wallpaper_vault"
+    private const val AUTO_SAVE = "auto_save"
+    private val io = Executors.newSingleThreadExecutor()
+    @Volatile private var appContext: Context? = null
+    @Volatile private var lastAutoKey = ""
+
+    fun initialize(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    fun autoSaveEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(AUTO_SAVE, false)
+
+    fun setAutoSave(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(AUTO_SAVE, enabled).apply()
+    }
+
+    fun onArtworkChanged(bitmap: Bitmap?, title: String, artist: String, album: String) {
+        val ctx = appContext ?: return
+        if (bitmap == null || title.isBlank() || !autoSaveEnabled(ctx)) return
+        val key = "$title|$artist|$album"
+        if (key == lastAutoKey) return
+        lastAutoKey = key
+        io.execute { save(ctx, bitmap, title, artist, album, true) }
+    }
+
+    fun save(context: Context, bitmap: Bitmap, title: String, artist: String, album: String, automatic: Boolean = false): Boolean {
+        return try {
+            val dir = File(context.filesDir, "wallpaper_vault")
+            if (!dir.exists()) dir.mkdirs()
+            if (automatic && list(context).any { it.title == title && it.artist == artist && it.album == album }) return true
+            val id = UUID.randomUUID().toString()
+            val image = File(dir, "$id.png")
+            FileOutputStream(image).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val meta = JSONObject().apply {
+                put("id", id); put("title", title); put("artist", artist)
+                put("album", album); put("createdAt", System.currentTimeMillis())
+                put("favorite", false)
+            }
+            File(dir, "$id.json").writeText(meta.toString())
+            true
+        } catch (_: Exception) { false }
+    }
+
+    fun list(context: Context): List<VaultItem> {
+        val dir = File(context.filesDir, "wallpaper_vault")
+        return (dir.listFiles()?.filter { it.extension == "json" } ?: emptyList()).mapNotNull { metaFile ->
+            try {
+                val j = JSONObject(metaFile.readText())
+                val id = j.getString("id")
+                val image = File(dir, "$id.png")
+                if (!image.exists()) null else VaultItem(
+                    id, j.optString("title"), j.optString("artist"), j.optString("album"),
+                    j.optLong("createdAt"), j.optBoolean("favorite"), image
+                )
+            } catch (_: Exception) { null }
+        }.sortedByDescending { it.createdAt }
+    }
+
+    fun toggleFavorite(context: Context, item: VaultItem) {
+        val meta = File(File(context.filesDir, "wallpaper_vault"), "${item.id}.json")
+        try {
+            val j = JSONObject(meta.readText())
+            j.put("favorite", !item.favorite)
+            meta.writeText(j.toString())
+        } catch (_: Exception) {}
+    }
+
+    fun delete(context: Context, item: VaultItem) {
+        item.image.delete()
+        File(File(context.filesDir, "wallpaper_vault"), "${item.id}.json").delete()
+    }
+
+    fun load(item: VaultItem): Bitmap? = BitmapFactory.decodeFile(item.image.absolutePath)
+
+    fun reapply(item: VaultItem): Boolean {
+        val bitmap = load(item) ?: return false
+        ArtState.set(bitmap, item.title, item.artist, item.album)
+        return true
+    }
+}
+
+class WallpaperVaultScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
+    private val binder = ThemeBinder()
+    private val ui = ThemedUi(act, binder)
+    private var scroll: ScrollView? = null
+    private var search = ""
+    private var favoritesOnly = false
+    private var sortMode = 0
+    private val sortNames = listOf("Recent", "Artist", "Album")
+
+    override fun attach() { binder.attach() }
+    override fun detach() { binder.detach() }
+    override fun stop() = detach()
+
+    override fun view(): View {
+        val page = ScrollView(act).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isFillViewport = true
+        }
+        scroll = page
+        page.addView(buildContent())
+        binder.attach()
+        return page
+    }
+
+    private fun rebuild() {
+        val page = scroll ?: return
+        val y = page.scrollY
+        page.removeAllViews()
+        page.addView(buildContent())
+        page.post { page.scrollTo(0, y) }
+    }
+
+    private fun buildContent(): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(32))
+        }
+        ui.pageBg(root)
+        val header = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(ui.label("‹", 28f, Role.ACCENT, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { stop(); onClose() }
+        }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
+        header.addView(ui.label("WALLPAPER LIBRARY", 11f, Role.DIM, true))
+        root.addView(header)
+        root.addView(ui.label("Wallpaper\nVault", 36f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(14), 0, ui.dp(4))
+        })
+        root.addView(ui.label("Keep your favourite album artwork, ready to restore anytime.", 14f, Role.DIM).apply {
+            setPadding(0, 0, 0, ui.dp(16))
+        })
+
+        val auto = android.widget.Switch(act).apply {
+            text = "Automatically save new wallpapers"
+            isChecked = WallpaperVault.autoSaveEnabled(act)
+            setOnCheckedChangeListener { _, checked -> WallpaperVault.setAutoSave(act, checked) }
+        }
+        binder.bind { auto.setTextColor(it.text) }
+        ui.glassBg(auto, 18, true)
+        auto.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        root.addView(auto, ui.mw(0, 12))
+
+        val current = ArtState.now
+        val save = ui.label("＋  Save current artwork", 14f, Role.ON_ACCENT, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
+            setOnClickListener {
+                val art = ArtState.now.art
+                if (art == null) Toast.makeText(act, "No artwork is currently loaded", Toast.LENGTH_SHORT).show()
+                else {
+                    val ok = WallpaperVault.save(act, art, current.title, current.artist, current.album)
+                    Toast.makeText(act, if (ok) "Saved in Wallpaper Vault" else "Couldn't save artwork", Toast.LENGTH_SHORT).show()
+                    rebuild()
+                }
+            }
+        }
+        ui.solidBg(save, 18) { it.accent }
+        root.addView(save, ui.mw(0, 14))
+
+        val searchBox = EditText(act).apply {
+            hint = "Search title, artist or album"
+            setSingleLine(true)
+            setText(search)
+            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { search = s?.toString().orEmpty(); renderItemsInto(itemsContainer) }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        ui.glassBg(searchBox, 16)
+        root.addView(searchBox, ui.mw(0, 8))
+
+        val filters = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val fav = ui.label(if (favoritesOnly) "★ Favourites" else "☆ Favourites", 12f, Role.TEXT, true).apply {
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            setOnClickListener { favoritesOnly = !favoritesOnly; rebuild() }
+        }
+        ui.glassBg(fav, 14)
+        filters.addView(fav, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        val sort = ui.label("Sort: ${sortNames[sortMode]}", 12f, Role.TEXT, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            setOnClickListener { sortMode = (sortMode + 1) % sortNames.size; rebuild() }
+        }
+        ui.glassBg(sort, 14)
+        filters.addView(sort, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(8) })
+        root.addView(filters, ui.mw(0, 14))
+
+        val itemsContainer = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(itemsContainer)
+        renderItemsInto(itemsContainer)
+        return root
+    }
+
+    private fun renderItemsInto(container: LinearLayout) {
+        container.removeAllViews()
+        val q = search.trim().lowercase(Locale.getDefault())
+        val items = WallpaperVault.list(act).filter {
+            (!favoritesOnly || it.favorite) &&
+                (q.isEmpty() || listOf(it.title, it.artist, it.album).any { value -> value.lowercase(Locale.getDefault()).contains(q) })
+        }.let { list ->
+            when (sortMode) {
+                1 -> list.sortedBy { it.artist.lowercase(Locale.getDefault()) }
+                2 -> list.sortedBy { it.album.lowercase(Locale.getDefault()) }
+                else -> list
+            }
+        }
+        if (items.isEmpty()) {
+            container.addView(ui.label("Your vault is empty. Save the current artwork or turn on automatic saving.", 14f, Role.DIM).apply {
+                setPadding(ui.dp(4), ui.dp(20), ui.dp(4), ui.dp(20))
+            })
+            return
+        }
+        items.forEach { item ->
+            val card = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            }
+            ui.glassBg(card, 20)
+            val art = ImageView(act).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(BitmapFactory.decodeFile(item.image.absolutePath))
+            }
+            card.addView(art, LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)))
+            val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(ui.label(item.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply { maxLines = 1 })
+            details.addView(ui.label(item.artist, 12f, Role.DIM).apply { maxLines = 1 })
+            details.addView(ui.label("${item.image.length() / 1024} KB · ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.createdAt))}", 10f, Role.DIM))
+            val buttons = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            fun action(label: String, callback: () -> Unit) {
+                buttons.addView(ui.label(label, 11f, Role.ACCENT, true).apply {
+                    setPadding(ui.dp(5), ui.dp(8), ui.dp(8), ui.dp(4))
+                    setOnClickListener { callback() }
+                })
+            }
+            action("Apply") {
+                if (WallpaperVault.reapply(item)) Toast.makeText(act, "Restored in Coverwall live wallpaper", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(act, "Couldn't load this artwork", Toast.LENGTH_SHORT).show()
+            }
+            action(if (item.favorite) "★" else "☆") { WallpaperVault.toggleFavorite(act, item); rebuild() }
+            action("Preview") { showPreview(item) }
+            action("Share") { share(item) }
+            action("Delete") {
+                AlertDialog.Builder(act).setMessage("Delete this saved wallpaper?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ -> WallpaperVault.delete(act, item); rebuild() }.show()
+            }
+            details.addView(buttons)
+            card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(10) })
+            card.setOnClickListener { showPreview(item) }
+            container.addView(card, ui.mw(0, 10))
+        }
+    }
+
+    private fun showPreview(item: VaultItem) {
+        val image = ImageView(act).apply {
+            setImageBitmap(WallpaperVault.load(item))
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        AlertDialog.Builder(act).setTitle(item.title).setView(image).setPositiveButton("Close", null).show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun share(item: VaultItem) {
+        try {
+            val bitmap = WallpaperVault.load(item) ?: return
+            val uriText = android.provider.MediaStore.Images.Media.insertImage(act.contentResolver, bitmap, item.title, item.album)
+            if (uriText.isNullOrBlank()) throw IllegalStateException()
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(uriText))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            act.startActivity(Intent.createChooser(intent, "Share wallpaper"))
+        } catch (_: Exception) {
+            Toast.makeText(act, "Couldn't share this wallpaper", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
