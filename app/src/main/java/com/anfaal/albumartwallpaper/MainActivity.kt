@@ -308,7 +308,7 @@ class MainActivity : Activity() {
 
         binder.bind { p ->
             val s = SpannableString(
-                "YOUR MUSIC.\nYOUR WALLPAPER."
+                "YOUR SOUND.\nON YOUR WALL."
             )
             s.setSpan(
                 ForegroundColorSpan(p.accent),
@@ -336,7 +336,7 @@ class MainActivity : Activity() {
         root.addView(hero, ui.mw(8, 8))
 
         val sub = ui.label(
-            "YOUR ALBUM ART, TURNED INTO LIVE WALLPAPER.",
+            "THE ART OF WHAT YOU PLAY.",
             14f,
             Role.DIM
         )
@@ -418,6 +418,83 @@ class MainActivity : Activity() {
             ui.glassSurface(blurTarget, card, 24),
             ui.mw(0, 24)
         )
+
+        val open = LinearLayout(this)
+        open.orientation = LinearLayout.HORIZONTAL
+        open.gravity = Gravity.CENTER_VERTICAL
+        open.setPadding(
+            ui.dp(8), ui.dp(8),
+            ui.dp(8), ui.dp(8)
+        )
+        open.isClickable = true
+        open.setOnClickListener {
+            try {
+                startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("spotify:"))
+                )
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this,
+                    "Spotify isn't installed",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        val arrow = ui.label("→", 20f, Role.ON_ACCENT, true)
+        arrow.gravity = Gravity.CENTER
+        ui.circleBg(arrow) { it.accent }
+
+        open.addView(
+            arrow,
+            LinearLayout.LayoutParams(ui.dp(52), ui.dp(52))
+        )
+
+        val openText = ui.label("Open Spotify", 17f, Role.TEXT, true)
+        openText.gravity = Gravity.CENTER
+        open.addView(
+            openText,
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
+        )
+
+        root.addView(
+            ui.glassSurface(blurTarget, open, 40, true),
+            ui.mw(24, 14)
+        )
+
+        val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
+        }
+        root.addView(settingsHeading, ui.mw())
+
+        val typo = navCard("NOW PLAYING TYPE")
+        typoSub = typo.second
+        typo.first.setOnClickListener {
+            openScreen(TypographyScreen(this) { showHome() })
+        }
+        root.addView(typo.first, ui.mw(12, 0))
+
+        val theme = navCard("COLOUR & THEME")
+        themeSub = theme.second
+        theme.first.setOnClickListener {
+            openScreen(ThemeScreen(this) { showHome() })
+        }
+        root.addView(theme.first, ui.mw(12, 0))
+
+        val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
+        }
+        root.addView(libraryHeading, ui.mw())
+        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        libraryRow.addView(featureCard("MUSIC WRAPPED", "Your listening, artists and trends", "01") {
+            openScreen(MusicWrappedScreen(this) { showHome() })
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { rightMargin = ui.dp(6) })
+        libraryRow.addView(featureCard("WALLPAPER VAULT", "Your saved album artwork", "02") {
+            openScreen(WallpaperVaultScreen(this) { showHome() })
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
+        root.addView(libraryRow, ui.mw(0, 4))
 
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
@@ -518,83 +595,6 @@ class MainActivity : Activity() {
         )
 
         root.addView(row2, ui.mw())
-
-        val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
-        }
-        root.addView(settingsHeading, ui.mw())
-
-        val typo = navCard("NOW PLAYING TYPE")
-        typoSub = typo.second
-        typo.first.setOnClickListener {
-            openScreen(TypographyScreen(this) { showHome() })
-        }
-        root.addView(typo.first, ui.mw(12, 0))
-
-        val theme = navCard("COLOUR & THEME")
-        themeSub = theme.second
-        theme.first.setOnClickListener {
-            openScreen(ThemeScreen(this) { showHome() })
-        }
-        root.addView(theme.first, ui.mw(12, 0))
-
-        val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
-        }
-        root.addView(libraryHeading, ui.mw())
-        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        libraryRow.addView(featureCard("MUSIC WRAPPED", "Your listening, artists and trends", "01") {
-            openScreen(MusicWrappedScreen(this) { showHome() })
-        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { rightMargin = ui.dp(6) })
-        libraryRow.addView(featureCard("WALLPAPER VAULT", "Your saved album artwork", "02") {
-            openScreen(WallpaperVaultScreen(this) { showHome() })
-        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
-        root.addView(libraryRow, ui.mw(0, 4))
-
-        val open = LinearLayout(this)
-        open.orientation = LinearLayout.HORIZONTAL
-        open.gravity = Gravity.CENTER_VERTICAL
-        open.setPadding(
-            ui.dp(8), ui.dp(8),
-            ui.dp(8), ui.dp(8)
-        )
-        open.isClickable = true
-        open.setOnClickListener {
-            try {
-                startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("spotify:"))
-                )
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    "Spotify isn't installed",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
-        val arrow = ui.label("→", 20f, Role.ON_ACCENT, true)
-        arrow.gravity = Gravity.CENTER
-        ui.circleBg(arrow) { it.accent }
-
-        open.addView(
-            arrow,
-            LinearLayout.LayoutParams(ui.dp(52), ui.dp(52))
-        )
-
-        val openText = ui.label("Open Spotify", 17f, Role.TEXT, true)
-        openText.gravity = Gravity.CENTER
-        open.addView(
-            openText,
-            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
-        )
-
-        root.addView(
-            ui.glassSurface(blurTarget, open, 40, true),
-            ui.mw(24, 14)
-        )
 
         val tip = ui.label(
             "Tip: in the live wallpaper step, choose Home and lock screens. " +
