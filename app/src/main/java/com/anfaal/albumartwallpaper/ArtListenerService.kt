@@ -11,12 +11,10 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -33,16 +31,9 @@ class ArtListenerService : NotificationListenerService() {
     private lateinit var msm: MediaSessionManager
     private lateinit var me: ComponentName
 
-    companion object {
-        private const val MIN_ART_SIZE = 600
-        private const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
-        private const val MAX_CACHE_FILES = 60
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener {
+        attach(it ?: emptyList())
     }
-
-    private val sessionsListener =
-        MediaSessionManager.OnActiveSessionsChangedListener {
-            attach(it ?: emptyList())
-        }
 
     override fun onListenerConnected() {
         msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -52,405 +43,179 @@ class ArtListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
-        if (::msm.isInitialized) {
-            msm.removeOnActiveSessionsChangedListener(sessionsListener)
-        }
-
-        callbacks.forEach { (controller, callback) ->
-            controller.unregisterCallback(callback)
-        }
+        if (::msm.isInitialized) msm.removeOnActiveSessionsChangedListener(sessionsListener)
+        callbacks.forEach { (c, cb) -> c.unregisterCallback(cb) }
         callbacks.clear()
-
         try {
             requestRebind(ComponentName(this, ArtListenerService::class.java))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
         }
     }
 
     private fun attach(list: List<MediaController>) {
         val spot = list.filter { it.packageName == spotify }
-
-        callbacks.keys
-            .filter { controller ->
-                spot.none { it.sessionToken == controller.sessionToken }
-            }
-            .forEach { controller ->
-                callbacks.remove(controller)?.let {
-                    controller.unregisterCallback(it)
+        callbacks.keys.filter { c -> spot.none { it.sessionToken == c.sessionToken } }.forEach {
+            it.unregisterCallback(callbacks.remove(it)!!)
+        }
+        spot.forEach { c ->
+            if (callbacks.keys.none { it.sessionToken == c.sessionToken }) {
+                val cb = object : MediaController.Callback() {
+                    override fun onMetadataChanged(m: MediaMetadata?) { evaluate() }
+                    override fun onPlaybackStateChanged(s: PlaybackState?) { evaluate() }
+                    override fun onSessionDestroyed() { evaluate() }
                 }
-            }
-
-        spot.forEach { controller ->
-            if (callbacks.keys.none {
-                    it.sessionToken == controller.sessionToken
-                }) {
-                val callback = object : MediaController.Callback() {
-                    override fun onMetadataChanged(metadata: MediaMetadata?) {
-                        evaluate()
-                    }
-
-                    override fun onPlaybackStateChanged(state: PlaybackState?) {
-                        evaluate()
-                    }
-
-                    override fun onSessionDestroyed() {
-                        evaluate()
-                    }
-                }
-
-                controller.registerCallback(callback, main)
-                callbacks[controller] = callback
+                c.registerCallback(cb, main)
+                callbacks[c] = cb
             }
         }
-
         evaluate()
     }
 
     private fun evaluate() {
         val playing = callbacks.keys.firstOrNull {
-            val state = it.playbackState?.state
-            state == PlaybackState.STATE_PLAYING ||
-                state == PlaybackState.STATE_BUFFERING
+            val s = it.playbackState?.state
+            s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING
         }
-
         if (playing == null) {
-            if (stopJob == null &&
-                (ArtState.current != null || lastKey.isNotEmpty())
-            ) {
+            // Nothing playing: go back to the default wallpaper after a short grace period
+            if (stopJob == null && (ArtState.current != null || lastKey.isNotEmpty())) {
                 val job = Runnable {
                     stopJob = null
                     seq.incrementAndGet()
                     lastKey = ""
                     ArtState.set(null)
                 }
-
                 stopJob = job
                 main.postDelayed(job, 4000)
             }
             return
         }
-
         stopJob?.let {
             main.removeCallbacks(it)
             stopJob = null
         }
-
-        val metadata = playing.metadata ?: return
-        val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
-            ?: return
-        val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
-        val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
-
+        val m = playing.metadata ?: return
+        val title = m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: return
+        val artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        val album = m.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val key = "$title|$artist|$album"
         if (key == lastKey) return
-
         lastKey = key
-
-        val spotifyArt =
-            metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-
+        val spotifyArt = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)
         val my = seq.incrementAndGet()
-
         pending?.let { main.removeCallbacks(it) }
-
-        val job = Runnable {
-            pool.execute {
-                load(my, title, artist, album, spotifyArt)
-            }
-        }
-
+        val job = Runnable { pool.execute { load(my, key, title, artist, album, spotifyArt) } }
         pending = job
         main.postDelayed(job, 200)
     }
 
-    private fun push(
-        my: Int,
-        bitmap: Bitmap,
-        title: String,
-        artist: String,
-        album: String
-    ) {
+    private fun push(my: Int, b: Bitmap, title: String, artist: String, album: String) {
         if (my != seq.get()) return
-        ArtState.set(bitmap, title, artist, album)
+        ArtState.set(b, title, artist, album)
     }
 
-    private fun load(
-        my: Int,
-        title: String,
-        artist: String,
-        album: String,
-        fallback: Bitmap?
-    ) {
+    private fun load(my: Int, key: String, title: String, artist: String, album: String, fallback: Bitmap?) {
         try {
-            // Show Spotify artwork immediately.
-            if (fallback != null) {
-                push(my, fallback, title, artist, album)
-            }
-
-            // Reuse the high-resolution album cover if already cached.
-            val cached = readCache(artCacheKey(artist, album, title))
-
+            // Played before? Use the saved hi-res cover instantly
+            val cached = readCache(key)
             if (cached != null) {
                 push(my, cached, title, artist, album)
                 return
             }
-
-            // Search for a better original album cover.
-            val highResolution = fetchItunes(title, artist, album)
-
-            if (highResolution != null) {
-                if (my != seq.get()) return
-                writeCache(
-                    artCacheKey(artist, album, title),
-                    highResolution.second
-                )
-                push(my, highResolution.first, title, artist, album)
+            // 1) Show Spotify's own art right away
+            var shownSomething = false
+            if (fallback != null) {
+                push(my, fallback, title, artist, album)
+                shownSomething = true
             }
-        } catch (error: Exception) {
-            error.printStackTrace()
+            // 2) Fetch the hi-res cover and swap it in
+            val hi = fetchItunes(key, title, artist, album)
+            if (hi != null) {
+                push(my, hi, title, artist, album)
+                shownSomething = true
+            }
+            if (!shownSomething) main.post { if (my == seq.get()) lastKey = "" }
+        } catch (t: Throwable) {
+            t.printStackTrace()
         }
     }
 
-    private fun normalize(value: String): String {
-        return value.lowercase()
-            .replace(Regex("\\s*\\([^)]*\\)"), "")
-            .replace(Regex("\\s*\\[[^]]*\\]"), "")
-            .replace(Regex("[^a-z0-9]"), "")
-    }
+    private fun like(x: String, y: String) =
+        x.isNotEmpty() && y.isNotEmpty() && (x.contains(y) || y.contains(x))
 
-    private fun artCacheKey(
-        artist: String,
-        album: String,
-        title: String
-    ): String {
-        val identity = normalize(artist) + "|" +
-            normalize(if (album.isNotBlank()) album else title)
-
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(identity.toByteArray())
-
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun fetchItunes(
-        title: String,
-        artist: String,
-        album: String
-    ): Pair<Bitmap, ByteArray>? {
-        return try {
-            val firstArtist = artist.split(",", "&", ";")
-                .firstOrNull()?.trim().orEmpty()
-
-            if (title.isBlank() || firstArtist.isBlank()) return null
-
-            val term = URLEncoder.encode(
-                "$title $firstArtist",
-                "UTF-8"
-            )
-
-            val json = httpGet(
-                "https://itunes.apple.com/search" +
-                    "?term=$term&media=music&entity=song&limit=15"
-            )
-
+    private fun fetchItunes(key: String, title: String, artist: String, album: String): Bitmap? {
+        try {
+            val firstArtist = artist.split(",", "&", ";")[0].trim()
+            val term = URLEncoder.encode("$title $firstArtist", "UTF-8")
+            val json = httpGet("https://itunes.apple.com/search?term=$term&media=music&entity=song&limit=6")
             val results = JSONObject(json).getJSONArray("results")
-
-            val wantedTitle = normalize(title)
-            val wantedArtist = normalize(firstArtist)
-            val wantedAlbum = normalize(album)
-
+            val tl = title.lowercase()
+            val fa = firstArtist.lowercase()
+            val al = album.lowercase()
             var bestUrl: String? = null
-            var bestScore = -1
-
+            var bestScore = 0
             for (i in 0 until results.length()) {
-                val result = results.getJSONObject(i)
-
-                val resultTitle = normalize(
-                    result.optString("trackName")
-                )
-                val resultArtist = normalize(
-                    result.optString("artistName")
-                )
-                val resultAlbum = normalize(
-                    result.optString("collectionName")
-                )
-
-                // Reject different tracks or artists.
-                if (resultTitle != wantedTitle) continue
-                if (resultArtist != wantedArtist) continue
-
-                var score = 10
-
-                if (wantedAlbum.isNotBlank() &&
-                    resultAlbum == wantedAlbum
-                ) {
-                    score += 5
-                }
-
+                val r = results.getJSONObject(i)
+                val a = r.optString("artistName").lowercase()
+                val t = r.optString("trackName").lowercase()
+                val c = r.optString("collectionName").lowercase()
+                if (!like(a, fa) || !like(t, tl)) continue
+                val score = 2 + (if (like(c, al)) 1 else 0)
                 if (score > bestScore) {
                     bestScore = score
-                    bestUrl = result.optString("artworkUrl100")
+                    bestUrl = r.optString("artworkUrl100")
                 }
             }
-
-            val baseUrl = bestUrl ?: return null
-
-            // Try larger artwork sizes first.
-            val candidates = listOf(
-                baseUrl.replace(
-                    Regex("\\d+x\\d+bb"),
-                    "1200x1200bb"
-                ),
-                baseUrl.replace(
-                    Regex("\\d+x\\d+bb"),
-                    "1000x1000bb"
-                ),
-                baseUrl.replace(
-                    Regex("\\d+x\\d+bb"),
-                    "600x600bb"
-                )
-            ).distinct()
-
-            for (url in candidates) {
-                val result = downloadHighResolution(url)
-                if (result != null) return result
-            }
-
-            null
-        } catch (_: Exception) {
-            null
+            val base = bestUrl ?: return null
+            return download(key, base.replace("100x100bb", "1500x1500bb"))
+                ?: download(key, base.replace("100x100bb", "1000x1000bb"))
+        } catch (e: Exception) {
+            return null
         }
     }
 
-    private fun httpGet(url: String): String {
-        val connection =
-            URL(url).openConnection() as HttpURLConnection
-
-        try {
-            connection.connectTimeout = 2500
-            connection.readTimeout = 3500
-            connection.requestMethod = "GET"
-
-            return connection.inputStream.bufferedReader().use {
-                it.readText()
-            }
-        } finally {
-            connection.disconnect()
-        }
+    private fun httpGet(u: String): String {
+        val c = URL(u).openConnection() as HttpURLConnection
+        c.connectTimeout = 2500
+        c.readTimeout = 2500
+        return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    private fun downloadHighResolution(
-        url: String
-    ): Pair<Bitmap, ByteArray>? {
-        val connection =
-            URL(url).openConnection() as HttpURLConnection
-
-        return try {
-            connection.connectTimeout = 3000
-            connection.readTimeout = 5000
-            connection.requestMethod = "GET"
-
-            val length = connection.contentLength
-            if (length > MAX_IMAGE_BYTES) return null
-
-            val bytes = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                var count: Int
-
-                while (input.read(buffer).also { count = it } != -1) {
-                    total += count
-                    if (total > MAX_IMAGE_BYTES) return null
-                    output.write(buffer, 0, count)
-                }
-
-                output.toByteArray()
-            }
-
-            val bounds = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-
-            BitmapFactory.decodeByteArray(
-                bytes, 0, bytes.size, bounds
-            )
-
-            val minSide = minOf(
-                bounds.outWidth,
-                bounds.outHeight
-            )
-
-            // Never replace good artwork with another tiny image.
-            if (minSide < MIN_ART_SIZE) return null
-
-            val bitmap = BitmapFactory.decodeByteArray(
-                bytes, 0, bytes.size
-            ) ?: return null
-
-            Pair(bitmap, bytes)
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection.disconnect()
-        }
+    private fun download(key: String, u: String): Bitmap? = try {
+        val c = URL(u).openConnection() as HttpURLConnection
+        c.connectTimeout = 3000
+        c.readTimeout = 6000
+        val bytes = c.inputStream.use { it.readBytes() }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        if (bmp != null) writeCache(key, bytes)
+        bmp
+    } catch (t: Throwable) {
+        null
     }
 
-    private fun cacheFile(key: String): File {
-        return File(cacheDir, "art_$key.jpg")
-    }
+    private fun cacheFile(key: String) =
+        File(cacheDir, "art_" + Integer.toHexString(key.hashCode()) + ".jpg")
 
     private fun readCache(key: String): Bitmap? {
-        val file = cacheFile(key)
-        if (!file.exists()) return null
-
+        val f = cacheFile(key)
+        if (!f.exists()) return null
+        f.setLastModified(System.currentTimeMillis())
         return try {
-            val bounds = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-
-            BitmapFactory.decodeFile(file.path, bounds)
-
-            if (minOf(bounds.outWidth, bounds.outHeight) <
-                MIN_ART_SIZE
-            ) {
-                file.delete()
-                return null
-            }
-
-            file.setLastModified(System.currentTimeMillis())
-            BitmapFactory.decodeFile(file.path)
-        } catch (_: Exception) {
+            BitmapFactory.decodeFile(f.path)
+        } catch (t: Throwable) {
             null
         }
     }
 
     private fun writeCache(key: String, bytes: ByteArray) {
         try {
-            val destination = cacheFile(key)
-            val temporary = File(cacheDir, "art_$key.tmp")
-
-            temporary.writeBytes(bytes)
-
-            if (destination.exists()) destination.delete()
-
-            if (!temporary.renameTo(destination)) {
-                temporary.copyTo(destination, overwrite = true)
-                temporary.delete()
+            cacheFile(key).writeBytes(bytes)
+            val files = cacheDir.listFiles { f -> f.name.startsWith("art_") } ?: return
+            if (files.size > 60) {
+                files.sortedBy { it.lastModified() }.take(files.size - 60).forEach { it.delete() }
             }
-
-            val files = cacheDir.listFiles {
-                file -> file.name.startsWith("art_") &&
-                    file.name.endsWith(".jpg")
-            } ?: return
-
-            if (files.size > MAX_CACHE_FILES) {
-                files.sortedBy { it.lastModified() }
-                    .take(files.size - MAX_CACHE_FILES)
-                    .forEach { it.delete() }
-            }
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
         }
     }
-} 
+}
