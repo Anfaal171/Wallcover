@@ -154,6 +154,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
             setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(12))
+            minimumHeight = ui.dp(184)
             isClickable = true
             setOnClickListener { action() }
         }
