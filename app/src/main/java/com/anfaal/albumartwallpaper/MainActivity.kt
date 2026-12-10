@@ -520,12 +520,31 @@ class MainActivity : Activity() {
         root.addView(head, ui.mw())
 
         val setupIntro = ui.label(
-            "Set these up once to keep your live wallpaper working reliably.",
+            "Four quick steps. Complete them once, then Coverwall is ready to run in the background.",
             12f,
             Role.DIM
         )
-        setupIntro.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8))
+        setupIntro.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(12))
         root.addView(setupIntro)
+
+        val progressTrack = FrameLayout(this).apply {
+            background = ui.rounded(binder.current().chipFill, 6)
+        }
+        val progressFill = View(this).apply {
+            background = ui.rounded(binder.current().accent, 6)
+        }
+        progressTrack.addView(progressFill, FrameLayout.LayoutParams(0, ui.dp(7)))
+        binder.bind { p ->
+            progressTrack.background = ui.rounded(p.chipFill, 6)
+            progressFill.background = ui.rounded(p.accent, 6)
+            val ready = tiles.count { it.isDone }
+            progressFill.layoutParams = FrameLayout.LayoutParams(
+                (resources.displayMetrics.widthPixels - ui.dp(48)) * ready / 4,
+                ui.dp(7),
+                Gravity.START
+            )
+        }
+        root.addView(progressTrack, ui.mw(0, 12))
 
         val row1 = LinearLayout(this)
         row1.orientation = LinearLayout.VERTICAL
@@ -691,7 +710,7 @@ class MainActivity : Activity() {
             if (t.isDone) ready++
         }
 
-        setupCount.text = "$ready/${tiles.size} COMPLETE"
+        setupCount.text = "$ready OF ${tiles.size} READY"
 
         val c = TypoSettings.load(this)
         typoSub.text =
