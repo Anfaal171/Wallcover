@@ -169,6 +169,7 @@ class ArtWallpaperService : WallpaperService() {
                 next = null
                 ui.removeCallbacks(tick)
                 drawFrame(1f)
+                if (visible && motionEnabled) ui.post(tick)
                 return
             }
             val n = next
@@ -248,7 +249,7 @@ class ArtWallpaperService : WallpaperService() {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
         private fun drawMotionArtwork(canvas: Canvas) {
-            if (!motionEnabled || w <= 0 || h <= 0) return
+            if (!motionEnabled || ArtState.now.art == null || w <= 0 || h <= 0) return
             val time = SystemClock.uptimeMillis() / 1000f
 
             // Soft ambient light pools, kept subtle so typography remains readable.
@@ -383,7 +384,7 @@ class ArtWallpaperService : WallpaperService() {
             try {
                 val base = shown
                 canvas.save()
-                if (motionEnabled) {
+                if (motionEnabled && ArtState.now.art != null) {
                     canvas.scale(1.025f, 1.025f, w / 2f, h / 2f)
                     canvas.translate(tiltX * 8f, tiltY * 8f)
                 }
