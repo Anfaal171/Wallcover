@@ -174,11 +174,35 @@ class ListeningStatsScreen(
 ) : SubScreen {
     private val binder = ThemeBinder()
     private val ui = ThemedUi(act, binder)
-    override fun attach() = binder.attach()
-    override fun detach() = binder.detach()
-    override fun stop() = binder.detach()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var statsScroll: ScrollView? = null
+    private var refreshTask: Runnable? = null
+
+    override fun attach() {
+        binder.attach()
+        startAutoRefresh()
+    }
+
+    override fun detach() {
+        stopAutoRefresh()
+        binder.detach()
+    }
+
+    override fun stop() = detach()
 
     override fun view(): View {
+        val scroll = ScrollView(act).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isFillViewport = true
+            clipToPadding = false
+        }
+        statsScroll = scroll
+        scroll.addView(buildContent())
+        binder.attach()
+        return scroll
+    }
+
+    private fun buildContent(): View {
         val data = ListeningDatabase(act).summary()
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -221,15 +245,32 @@ class ListeningStatsScreen(
         rankedSection(root, "Top artists", "RANKED BY PLAYS", data.artists)
         rankedSection(root, "Top albums", "YOUR MOST-PLAYED ALBUMS", data.albums)
         timelineSection(root, data.timeline)
+        return root
+    }
 
-        val scroll = ScrollView(act).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            isFillViewport = true
-            clipToPadding = false
-            addView(root)
+    private fun startAutoRefresh() {
+        if (refreshTask != null) return
+        val task = object : Runnable {
+            override fun run() {
+                val scroll = statsScroll
+                if (scroll == null || !scroll.isShown) {
+                    handler.postDelayed(this, 3000)
+                    return
+                }
+                val position = scroll.scrollY
+                scroll.removeAllViews()
+                scroll.addView(buildContent())
+                scroll.post { scroll.scrollTo(0, position) }
+                handler.postDelayed(this, 3000)
+            }
         }
-        binder.attach()
-        return scroll
+        refreshTask = task
+        handler.postDelayed(task, 3000)
+    }
+
+    private fun stopAutoRefresh() {
+        refreshTask?.let { handler.removeCallbacks(it) }
+        refreshTask = null
     }
 
     private fun metric(label: String, value: String, symbol: String): View {
