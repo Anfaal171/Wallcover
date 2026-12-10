@@ -199,6 +199,7 @@ class ListeningStatsScreen(
         statsScroll = scroll
         scroll.addView(buildContent())
         binder.attach()
+        startAutoRefresh()
         return scroll
     }
 
