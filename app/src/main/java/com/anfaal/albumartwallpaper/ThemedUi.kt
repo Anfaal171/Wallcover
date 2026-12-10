@@ -87,35 +87,19 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
-
-        val radius = dp(radiusDp).toFloat()
-
-        val base = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                withAlpha(fill, if (strong) 28 else 18),
-                withAlpha(fill, if (strong) 18 else 10)
-            )
-        )
-
-        base.cornerRadius = radius
-        base.setStroke(
-            dp(1),
-            withAlpha(stroke, 90)
-        )
-
-        val reflection = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                0x18FFFFFF,
-                0x08FFFFFF,
-                0x00FFFFFF
-            )
-        )
-
-        reflection.cornerRadius = radius
-
-        return LayerDrawable(arrayOf(base, reflection))
+        val radius = dp(radiusDp.coerceAtMost(12)).toFloat()
+        val shadow = GradientDrawable().apply {
+            setColor(0xFF39739A.toInt())
+            cornerRadius = radius
+        }
+        val panel = GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius
+            setStroke(dp(2), stroke)
+        }
+        return LayerDrawable(arrayOf(shadow, panel)).apply {
+            setLayerInset(1, 0, 0, 0, dp(if (strong) 6 else 4))
+        }
     }
 
     // Creates a transparent blurred glass surface.
@@ -148,10 +132,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         blur.outlineProvider = ViewOutlineProvider.BACKGROUND
         blur.clipToOutline = true
-        blur.elevation = dp(if (strong) 6 else 4).toFloat()
-
-        blur.setupWith(target)
-            .setBlurRadius(if (strong) 16f else 12f)
+        blur.elevation = 0f
 
         return blur
     }
@@ -174,7 +155,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         v.outlineProvider = ViewOutlineProvider.BACKGROUND
         v.clipToOutline = true
-        v.elevation = dp(if (strong) 6 else 4).toFloat()
+        v.elevation = 0f
     }
 
     fun solidBg(
