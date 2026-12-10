@@ -13,6 +13,10 @@ import android.graphics.PathMeasure
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.os.Handler
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
@@ -59,10 +63,16 @@ class ArtWallpaperService : WallpaperService() {
 
     override fun onCreateEngine(): Engine = ArtEngine()
 
-    inner class ArtEngine : Engine() {
+    inner class ArtEngine : Engine(), SensorEventListener {
         private val ui = Handler(Looper.getMainLooper())
         private val io = Executors.newSingleThreadExecutor()
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        private val motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        private var motionEnabled = false
+        private var tiltX = 0f
+        private var tiltY = 0f
+        private val motionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -101,6 +111,7 @@ class ArtWallpaperService : WallpaperService() {
             dead = true
             ArtState.listeners.remove(onChange)
             ui.removeCallbacksAndMessages(null)
+            sensorManager.unregisterListener(this)
             io.shutdownNow()
             super.onDestroy()
         }
@@ -113,8 +124,14 @@ class ArtWallpaperService : WallpaperService() {
                     shown = n
                     next = null
                 }
+                syncMotionSensor()
                 drawFrame(1f)
+                if (motionEnabled || edgeGlowActive) {
+                    ui.removeCallbacks(tick)
+                    ui.post(tick)
+                }
             } else {
+                sensorManager.unregisterListener(this)
                 ui.removeCallbacks(tick)
             }
         }
@@ -129,6 +146,8 @@ class ArtWallpaperService : WallpaperService() {
         private fun prepare(animate: Boolean) {
             if (dead || w == 0 || h == 0) return
             val snap = ArtState.now
+            motionEnabled = MotionArtworkSettings.isEnabled(applicationContext)
+            syncMotionSensor()
             val cfg = TypoSettings.load(applicationContext)
             val my = ++gen
             val ww = w
@@ -204,8 +223,61 @@ class ArtWallpaperService : WallpaperService() {
                 edgeGlowActive = false
             }
 
-            if (next != null || edgeGlowActive) {
+            if (next != null || edgeGlowActive || motionEnabled) {
                 ui.postDelayed(tick, 16)
+            }
+        }
+
+        private fun syncMotionSensor() {
+            if (!visible || !motionEnabled || motionSensor == null) {
+                sensorManager.unregisterListener(this)
+                return
+            }
+            sensorManager.unregisterListener(this)
+            sensorManager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME)
+        }
+
+        override fun onSensorChanged(event: SensorEvent?) {
+            if (!motionEnabled || !visible || event == null || event.values.size < 2) return
+            val x = (-event.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+            val y = (event.values[1] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+            tiltX = tiltX * 0.82f + x * 0.18f
+            tiltY = tiltY * 0.82f + y * 0.18f
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+        private fun drawMotionArtwork(canvas: Canvas) {
+            if (!motionEnabled || w <= 0 || h <= 0) return
+            val time = SystemClock.uptimeMillis() / 1000f
+
+            // Soft ambient light pools, kept subtle so typography remains readable.
+            val glowX = w * (0.22f + 0.035f * kotlin.math.sin(time * 0.31f))
+            val glowY = h * (0.28f + 0.045f * kotlin.math.cos(time * 0.27f))
+            motionPaint.style = Paint.Style.FILL
+            motionPaint.shader = android.graphics.RadialGradient(
+                glowX, glowY, minOf(w, h) * 0.34f,
+                intArrayOf(0x24FFFFFF, 0x08FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.48f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), motionPaint)
+            motionPaint.shader = null
+
+            // Slow drifting dust particles, concentrated away from the centre.
+            for (i in 0 until 22) {
+                val seed = i * 37.17f
+                val xBase = ((i * 0.6180339f) % 1f) * w
+                val yBase = ((i * 0.381966f) % 1f) * h
+                val driftX = kotlin.math.sin(time * (0.16f + (i % 4) * 0.035f) + seed) * 13f
+                val driftY = kotlin.math.cos(time * (0.19f + (i % 3) * 0.04f) + seed) * 19f
+                val x = (xBase + driftX + w) % w
+                val y = (yBase + driftY + h) % h
+                val pulse = 0.5f + 0.5f * kotlin.math.sin(time * 0.7f + seed)
+                val alpha = (18f + pulse * 48f).toInt()
+                val radius = 1.1f + (i % 3) * 0.65f
+                motionPaint.color = (alpha shl 24) or 0x00FFFFFF
+                canvas.drawCircle(x, y, radius, motionPaint)
             }
         }
 
@@ -310,6 +382,11 @@ class ArtWallpaperService : WallpaperService() {
             if (canvas == null) return
             try {
                 val base = shown
+                canvas.save()
+                if (motionEnabled) {
+                    canvas.scale(1.025f, 1.025f, w / 2f, h / 2f)
+                    canvas.translate(tiltX * 8f, tiltY * 8f)
+                }
                 if (base != null) canvas.drawBitmap(base, 0f, 0f, null) else canvas.drawColor(Color.BLACK)
                 val n = next
                 if (n != null) {
@@ -317,6 +394,8 @@ class ArtWallpaperService : WallpaperService() {
                     canvas.drawBitmap(n, 0f, 0f, paint)
                     paint.alpha = 255
                 }
+                canvas.restore()
+                drawMotionArtwork(canvas)
                 drawEdgeGlow(canvas)
             } finally {
                 try {
