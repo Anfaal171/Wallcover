@@ -245,7 +245,7 @@ private class TrendBars(
     private var accent = android.graphics.Color.DKGRAY
     private var muted = android.graphics.Color.GRAY
     private val radius = ui.dp(5).toFloat()
-    init { binder.bind { p -> accent = p.accent; muted = p.stroke; invalidate() } }
+    init { binder.bind { p -> accent = p.accent; muted = p.glassStroke; invalidate() } }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (values.isEmpty()) return
