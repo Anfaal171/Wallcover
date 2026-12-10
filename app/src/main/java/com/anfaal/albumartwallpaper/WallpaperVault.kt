@@ -268,33 +268,39 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             details.addView(ui.label(item.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply { maxLines = 1 })
             details.addView(ui.label(item.artist, 12f, Role.DIM).apply { maxLines = 1 })
             details.addView(ui.label("${item.image.length() / 1024} KB · ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.createdAt))}", 10f, Role.DIM))
-            val buttons = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            fun action(label: String, callback: () -> Unit) {
-                buttons.addView(ui.label(label, 11f, Role.ACCENT, true).apply {
+            val actionRows = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            val firstActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            val secondActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            fun action(row: LinearLayout, label: String, callback: () -> Unit) {
+                val button = ui.label(label, 10f, Role.ACCENT, true).apply {
                     isSingleLine = true
                     gravity = Gravity.CENTER
-                    setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
+                    setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8))
                     setOnClickListener { callback() }
+                }
+                ui.solidBg(button, 9) { it.chipFill }
+                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(34), 1f).apply {
+                    setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2))
                 })
             }
-            action("Apply") {
+            action(firstActions, "APPLY") {
                 if (WallpaperVault.reapply(item)) Toast.makeText(act, "Restored in Coverwall live wallpaper", Toast.LENGTH_SHORT).show()
                 else Toast.makeText(act, "Couldn't load this artwork", Toast.LENGTH_SHORT).show()
             }
-            action(if (item.favorite) "★" else "☆") { WallpaperVault.toggleFavorite(act, item); rebuild() }
-            action("Preview") { showPreview(item) }
-            action("Share") { share(item) }
-            action("Delete") {
+            action(firstActions, if (item.favorite) "★ FAV" else "☆ FAV") {
+                WallpaperVault.toggleFavorite(act, item)
+                rebuild()
+            }
+            action(firstActions, "VIEW") { showPreview(item) }
+            action(secondActions, "SHARE") { share(item) }
+            action(secondActions, "DELETE") {
                 AlertDialog.Builder(act).setMessage("Delete this saved wallpaper?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Delete") { _, _ -> WallpaperVault.delete(act, item); rebuild() }.show()
             }
-            val actionScroll = android.widget.HorizontalScrollView(act).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
-                addView(buttons)
-            }
-            details.addView(actionScroll, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
+            actionRows.addView(firstActions)
+            actionRows.addView(secondActions)
+            details.addView(actionRows, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
             card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(10) })
             card.setOnClickListener { showPreview(item) }
             container.addView(card, ui.mw(0, 10))
