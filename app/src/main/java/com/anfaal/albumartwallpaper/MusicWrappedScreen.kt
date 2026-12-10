@@ -140,8 +140,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         top.addView(ui.label("YOUR MUSIC", 11f, Role.DIM, true).apply { letterSpacing = 0.16f })
         root.addView(top)
-        root.addView(ui.label("Music\nWrapped", 36f, Role.TEXT, true).apply {
-            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.03f
+        root.addView(ui.label("MUSIC\nWRAPPED", 34f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.02f
         })
         root.addView(ui.label("Your listening, broken down by time.", 14f, Role.DIM).apply {
             setPadding(0, 0, 0, ui.dp(20))
@@ -184,11 +185,14 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }
         hero.addView(ui.label("LISTENING TIME", 10f, Role.ACCENT, true).apply { letterSpacing = 0.12f })
         hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             setPadding(0, ui.dp(5), 0, ui.dp(2))
         })
         hero.addView(ui.label("${data.plays} qualifying plays", 13f, Role.DIM))
         body.addView(hero)
-        body.addView(ui.label("Listening trend", 21f, Role.TEXT, true).apply {
+        body.addView(ui.label("LISTENING TREND", 16f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.03f
             setPadding(0, ui.dp(24), 0, ui.dp(10))
         })
         body.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
@@ -205,7 +209,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     }
 
     private fun addRankings(root: LinearLayout, title: String, rows: List<Pair<String, Int>>) {
-        root.addView(ui.label(title, 20f, Role.TEXT, true).apply {
+        root.addView(ui.label(title.uppercase(Locale.getDefault()), 16f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.02f
             setPadding(0, ui.dp(22), 0, ui.dp(9))
         })
         if (rows.isEmpty()) root.addView(ui.label("Not enough data yet.", 13f, Role.DIM))
