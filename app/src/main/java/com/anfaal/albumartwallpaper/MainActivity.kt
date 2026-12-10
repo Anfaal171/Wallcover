@@ -223,6 +223,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         ThemeManager.start(this)
+        WallpaperVault.initialize(this)
 
         binder.bind { p ->
             window.statusBarColor = p.bgTop
@@ -496,6 +497,13 @@ class MainActivity : Activity() {
             openScreen(MusicWrappedScreen(this) { showHome() })
         }
         root.addView(wrapped.first, ui.mw(12, 0))
+
+        val vault = navCard("Wallpaper Vault")
+        vault.second.text = "Save, organise and restore your favourite album artwork"
+        vault.first.setOnClickListener {
+            openScreen(WallpaperVaultScreen(this) { showHome() })
+        }
+        root.addView(vault.first, ui.mw(12, 0))
 
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
