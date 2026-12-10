@@ -47,29 +47,50 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
 
     private fun periods(): List<WrappedPeriod> {
         val now = System.currentTimeMillis()
-        return (0..3).map { index ->
-            val count = listOf(24, 7, 8, 6)[index]
-            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
-            when (index) {
-                0 -> { cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
-                1 -> { cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
-                2 -> { cal.set(java.util.Calendar.DAY_OF_WEEK, cal.firstDayOfWeek); cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
-                else -> { cal.set(java.util.Calendar.DAY_OF_MONTH, 1); cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
-            }
-            val end = cal.timeInMillis
+        val current = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        fun floor(calendar: java.util.Calendar) {
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            calendar.set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val hourStart = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            add(java.util.Calendar.HOUR_OF_DAY, -23)
+        }
+        val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; floor(this) }
+        val weekStart = java.util.Calendar.getInstance().apply {
+            timeInMillis = now; floor(this); set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek)
+        }
+        val monthStart = java.util.Calendar.getInstance().apply {
+            timeInMillis = now; floor(this); set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+        fun make(index: Int, anchor: java.util.Calendar, count: Int, pattern: String): WrappedPeriod {
             val buckets = (0 until count).map { n ->
-                val bucket = java.util.Calendar.getInstance().apply { timeInMillis = end }
+                val bucket = (anchor.clone() as java.util.Calendar)
                 when (index) {
-                    0 -> bucket.add(java.util.Calendar.HOUR_OF_DAY, n - count + 1)
+                    0 -> bucket.add(java.util.Calendar.HOUR_OF_DAY, n)
                     1 -> bucket.add(java.util.Calendar.DAY_OF_YEAR, n - count + 1)
                     2 -> bucket.add(java.util.Calendar.WEEK_OF_YEAR, n - count + 1)
                     else -> bucket.add(java.util.Calendar.MONTH, n - count + 1)
                 }
-                val pattern = listOf("ha", "EEE", "'Wk' w", "MMM")[index]
                 SimpleDateFormat(pattern, Locale.getDefault()).format(Date(bucket.timeInMillis)) to bucket.timeInMillis
             }
-            WrappedPeriod(listOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY")[index], buckets.first().second, now, buckets)
+            val start = when (index) {
+                0 -> hourStart.timeInMillis
+                1 -> dayStart.timeInMillis
+                2 -> weekStart.timeInMillis
+                else -> monthStart.timeInMillis
+            }
+            return WrappedPeriod(listOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY")[index], start, now, buckets)
         }
+        return listOf(
+            make(0, hourStart, 24, "ha"),
+            make(1, dayStart, 7, "EEE"),
+            make(2, weekStart, 8, "'Wk' w"),
+            make(3, monthStart, 6, "MMM")
+        )
     }
 
     private fun loadStats(period: WrappedPeriod): WrappedStats {
@@ -170,7 +191,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         body.addView(ui.label("Listening trend", 21f, Role.TEXT, true).apply {
             setPadding(0, ui.dp(24), 0, ui.dp(10))
         })
-        body.addView(TrendBars(act, data.bucketMinutes, binder, ui), LinearLayout.LayoutParams(
+        body.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
         ).apply { bottomMargin = ui.dp(10) })
         addRankings(body, "Top artists", data.artists)
@@ -238,6 +259,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
 private class TrendBars(
     context: android.content.Context,
     private val values: List<Pair<String, Long>>,
+    private val periodType: Int,
     binder: ThemeBinder,
     ui: ThemedUi
 ) : View(context) {
@@ -246,22 +268,33 @@ private class TrendBars(
     private var muted = android.graphics.Color.GRAY
     private val radius = ui.dp(5).toFloat()
     init { binder.bind { p -> accent = p.accent; muted = p.glassStroke; invalidate() } }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (values.isEmpty()) return
         val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
-        val gap = width.toFloat() / (values.size * 1.65f)
-        val barWidth = gap * 0.72f
-        val base = height * 0.70f
+        val slot = width.toFloat() / values.size
+        val barWidth = (slot * 0.56f).coerceAtLeast(ui.dp(3).toFloat())
+        val base = height * 0.68f
+        val chartTop = height * 0.08f
         values.forEachIndexed { index, item ->
-            val left = index * gap + gap * 0.25f
-            val barHeight = (height * 0.48f) * (item.second / max)
+            val left = index * slot + (slot - barWidth) / 2f
+            val barHeight = (base - chartTop) * (item.second / max)
             paint.color = if (item.second > 0) accent else muted
             canvas.drawRoundRect(RectF(left, base - barHeight, left + barWidth, base), radius, radius, paint)
-            paint.color = android.graphics.Color.GRAY
-            paint.textSize = 10f * resources.displayMetrics.scaledDensity
-            paint.textAlign = Paint.Align.CENTER
-            canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
+
+            val showLabel = when (periodType) {
+                0 -> index % 6 == 0
+                1 -> true
+                2 -> index % 2 == 0
+                else -> true
+            }
+            if (showLabel) {
+                paint.color = android.graphics.Color.GRAY
+                paint.textSize = 9f * resources.displayMetrics.scaledDensity
+                paint.textAlign = Paint.Align.CENTER
+                canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
+            }
         }
     }
 }
