@@ -50,7 +50,7 @@ class ThemeScreen(
             ui.dp(18), ui.dp(16),
             ui.dp(18), ui.dp(16)
         )
-        ui.glassBg(c, 24)
+        ui.glassBg(c, 10)
         return c
     }
 
@@ -88,7 +88,7 @@ class ThemeScreen(
         root.addView(back)
 
         root.addView(
-            ui.label("COLOUR & THEME", 24f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }
+            ui.label("COLOUR LAB", 26f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }
         )
 
         val sub = ui.label(
@@ -107,7 +107,7 @@ class ThemeScreen(
             ui.dp(18), ui.dp(16),
             ui.dp(18), ui.dp(16)
         )
-        ui.glassBg(pal, 24)
+        ui.glassBg(pal, 10)
 
         pal.addView(
             ui.label("CURRENT PALETTE", 13f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.03f },
