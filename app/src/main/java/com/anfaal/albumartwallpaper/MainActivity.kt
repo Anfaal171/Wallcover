@@ -53,16 +53,37 @@ class SparkleView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val s = min(w, h)
-        paint.style = Paint.Style.FILL
-        paint.color = (accent and 0x00FFFFFF) or (45 shl 24)
-        canvas.drawPath(star(w * 0.62f, h * 0.50f, s * 0.62f), paint)
-        paint.color = accent
-        canvas.drawPath(star(w * 0.62f, h * 0.50f, s * 0.42f), paint)
-        canvas.drawPath(star(w * 0.20f, h * 0.80f, s * 0.17f), paint)
-        canvas.drawPath(star(w * 0.30f, h * 0.16f, s * 0.09f), paint)
+        val cell = min(width, height).toFloat() / 12f
+        val pattern = arrayOf(
+            "0001000",
+            "0011100",
+            "0111110",
+            "1111111",
+            "0111110",
+            "0011100",
+            "0001000"
+        )
+        fun pixelStar(cx: Float, cy: Float, scale: Float, color: Int) {
+            paint.style = Paint.Style.FILL
+            paint.color = color
+            val unit = cell * scale
+            val left = cx - unit * 3.5f
+            val top = cy - unit * 3.5f
+            pattern.forEachIndexed { y, row ->
+                row.forEachIndexed { x, bit ->
+                    if (bit == '1') {
+                        canvas.drawRect(
+                            left + x * unit, top + y * unit,
+                            left + (x + 1) * unit, top + (y + 1) * unit,
+                            paint
+                        )
+                    }
+                }
+            }
+        }
+        pixelStar(width * 0.62f, height * 0.50f, 1.0f, accent)
+        pixelStar(width * 0.18f, height * 0.78f, 0.34f, accent)
+        pixelStar(width * 0.30f, height * 0.16f, 0.20f, accent)
     }
 }
 
