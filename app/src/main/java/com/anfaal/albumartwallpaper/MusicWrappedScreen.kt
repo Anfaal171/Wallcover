@@ -1,0 +1,267 @@
+package com.anfaal.albumartwallpaper
+
+import android.app.Activity
+import android.database.sqlite.SQLiteDatabase
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class WrappedPeriod(val label: String, val start: Long, val end: Long, val buckets: List<Pair<String, Long>>)
+private data class WrappedStats(
+    val plays: Int, val duration: Long,
+    val artists: List<Pair<String, Int>>, val albums: List<Pair<String, Int>>,
+    val genres: List<Pair<String, Int>>, val bucketMinutes: List<Pair<String, Long>>
+)
+
+class MusicWrappedScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
+    private val binder = ThemeBinder()
+    private val ui = ThemedUi(act, binder)
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var scroll: ScrollView? = null
+    private var refreshTask: Runnable? = null
+    private var selected = 1
+
+    override fun attach() { binder.attach(); startRefresh() }
+    override fun detach() { stopRefresh(); binder.detach() }
+    override fun stop() = detach()
+
+    override fun view(): View {
+        val page = ScrollView(act).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isFillViewport = true
+            clipToPadding = false
+        }
+        scroll = page
+        page.addView(buildContent())
+        binder.attach()
+        startRefresh()
+        return page
+    }
+
+    private fun periods(): List<WrappedPeriod> {
+        val now = System.currentTimeMillis()
+        return (0..3).map { index ->
+            val count = listOf(24, 7, 8, 6)[index]
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            when (index) {
+                0 -> { cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
+                1 -> { cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
+                2 -> { cal.set(java.util.Calendar.DAY_OF_WEEK, cal.firstDayOfWeek); cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
+                else -> { cal.set(java.util.Calendar.DAY_OF_MONTH, 1); cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0) }
+            }
+            val end = cal.timeInMillis
+            val buckets = (0 until count).map { n ->
+                val bucket = java.util.Calendar.getInstance().apply { timeInMillis = end }
+                when (index) {
+                    0 -> bucket.add(java.util.Calendar.HOUR_OF_DAY, n - count + 1)
+                    1 -> bucket.add(java.util.Calendar.DAY_OF_YEAR, n - count + 1)
+                    2 -> bucket.add(java.util.Calendar.WEEK_OF_YEAR, n - count + 1)
+                    else -> bucket.add(java.util.Calendar.MONTH, n - count + 1)
+                }
+                val pattern = listOf("ha", "EEE", "'Wk' w", "MMM")[index]
+                SimpleDateFormat(pattern, Locale.getDefault()).format(Date(bucket.timeInMillis)) to bucket.timeInMillis
+            }
+            WrappedPeriod(listOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY")[index], buckets.first().second, now, buckets)
+        }
+    }
+
+    private fun loadStats(period: WrappedPeriod): WrappedStats {
+        val db = ListeningDatabase(act).readableDatabase
+        var plays = 0
+        var duration = 0L
+        fun grouped(column: String): List<Pair<String, Int>> {
+            val rows = ArrayList<Pair<String, Int>>()
+            db.rawQuery(
+                "SELECT $column, COUNT(*) AS n FROM sessions WHERE started_at >= ? AND started_at < ? AND $column != '' GROUP BY $column ORDER BY n DESC LIMIT 5",
+                arrayOf(period.start.toString(), period.end.toString())
+            ).use { c -> while (c.moveToNext()) rows.add(c.getString(0) to c.getInt(1)) }
+            return rows
+        }
+        db.rawQuery(
+            "SELECT COUNT(*), COALESCE(SUM(duration_ms),0) FROM sessions WHERE started_at >= ? AND started_at < ?",
+            arrayOf(period.start.toString(), period.end.toString())
+        ).use { if (it.moveToFirst()) { plays = it.getInt(0); duration = it.getLong(1) } }
+        val trend = period.buckets.map { bucket ->
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = bucket.second }
+            when (selected) {
+                0 -> cal.add(java.util.Calendar.HOUR_OF_DAY, 1)
+                1 -> cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                2 -> cal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
+                else -> cal.add(java.util.Calendar.MONTH, 1)
+            }
+            var mins = 0L
+            db.rawQuery(
+                "SELECT COALESCE(SUM(duration_ms),0) FROM sessions WHERE started_at >= ? AND started_at < ?",
+                arrayOf(bucket.second.toString(), minOf(cal.timeInMillis, period.end).toString())
+            ).use { if (it.moveToFirst()) mins = it.getLong(0) / 60000L }
+            bucket.first to mins
+        }
+        return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend)
+    }
+
+    private fun buildContent(): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(32))
+        }
+        ui.pageBg(root)
+        val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ui.label("‹", 28f, Role.ACCENT, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { stop(); onClose() }
+        }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
+        top.addView(ui.label("YOUR MUSIC", 11f, Role.DIM, true).apply { letterSpacing = 0.16f })
+        root.addView(top)
+        root.addView(ui.label("Music\nWrapped", 36f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.03f
+        })
+        root.addView(ui.label("Your listening, broken down by time.", 14f, Role.DIM).apply {
+            setPadding(0, 0, 0, ui.dp(20))
+        })
+        val tabs = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
+            ui.glassBg(this, 18, true)
+        }
+        listOf("Hour", "Day", "Week", "Month").forEachIndexed { index, label ->
+            val tab = ui.label(label, 12f, Role.TEXT, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(ui.dp(5), ui.dp(12), ui.dp(5), ui.dp(12))
+                setOnClickListener { selected = index; refreshContent() }
+            }
+            binder.bind { p ->
+                tab.setTextColor(if (selected == index) p.onAccent else p.text)
+                tab.background = if (selected == index) ui.rounded(p.accent, 14) else null
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        }
+        root.addView(tabs)
+        root.addView(renderPeriodData())
+        return root
+    }
+
+    private fun renderPeriodData(): View {
+        val period = periods()[selected]
+        val data = loadStats(period)
+        val body = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        val range = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(period.start)) +
+            " · " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(period.end))
+        body.addView(ui.label("${period.label} REPORT · $range", 10f, Role.ACCENT, true).apply {
+            letterSpacing = 0.10f; setPadding(ui.dp(2), ui.dp(18), 0, ui.dp(10))
+        })
+        val hero = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(18))
+            ui.glassBg(this, 24, true)
+        }
+        hero.addView(ui.label("LISTENING TIME", 10f, Role.ACCENT, true).apply { letterSpacing = 0.12f })
+        hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(5), 0, ui.dp(2))
+        })
+        hero.addView(ui.label("${data.plays} qualifying plays", 13f, Role.DIM))
+        body.addView(hero)
+        body.addView(ui.label("Listening trend", 21f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(24), 0, ui.dp(10))
+        })
+        body.addView(TrendBars(act, data.bucketMinutes, binder, ui), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
+        ).apply { bottomMargin = ui.dp(10) })
+        addRankings(body, "Top artists", data.artists)
+        addRankings(body, "Top albums", data.albums)
+        addRankings(body, "Top genres", data.genres)
+        if (data.plays == 0) body.addView(ui.label(
+            "No listening data in this period yet. Play Spotify tracks for at least 30 seconds and your report will update.",
+            13f, Role.DIM
+        ).apply { setPadding(0, ui.dp(18), 0, 0) })
+        return body
+    }
+
+    private fun addRankings(root: LinearLayout, title: String, rows: List<Pair<String, Int>>) {
+        root.addView(ui.label(title, 20f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(22), 0, ui.dp(9))
+        })
+        if (rows.isEmpty()) root.addView(ui.label("Not enough data yet.", 13f, Role.DIM))
+        else rows.forEachIndexed { index, row ->
+            val line = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
+                ui.glassBg(this, 16)
+            }
+            line.addView(ui.label("${index + 1}", 13f, Role.ACCENT, true), LinearLayout.LayoutParams(ui.dp(24), ui.WRAP))
+            line.addView(ui.label(row.first, 14f, Role.TEXT, true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(8) })
+            line.addView(ui.label("${row.second}", 13f, Role.DIM, true))
+            root.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
+                bottomMargin = ui.dp(7)
+            })
+        }
+    }
+
+    private fun refreshContent() {
+        val page = scroll ?: return
+        val y = page.scrollY
+        page.removeAllViews()
+        page.addView(buildContent())
+        page.post { page.scrollTo(0, y) }
+    }
+
+    private fun startRefresh() {
+        if (refreshTask != null) return
+        val task = object : Runnable {
+            override fun run() {
+                val page = scroll
+                if (page != null && page.isShown) refreshContent()
+                handler.postDelayed(this, 15000)
+            }
+        }
+        refreshTask = task
+        handler.postDelayed(task, 15000)
+    }
+    private fun stopRefresh() { refreshTask?.let { handler.removeCallbacks(it) }; refreshTask = null }
+
+    private fun formatDuration(ms: Long): String {
+        val minutes = (ms / 60000L).coerceAtLeast(0)
+        val hours = minutes / 60
+        return if (hours > 0) String.format(Locale.getDefault(), "%dh %02dm", hours, minutes % 60) else "${minutes}m"
+    }
+}
+
+private class TrendBars(
+    context: android.content.Context,
+    private val values: List<Pair<String, Long>>,
+    binder: ThemeBinder,
+    ui: ThemedUi
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var accent = android.graphics.Color.DKGRAY
+    private var muted = android.graphics.Color.GRAY
+    private val radius = ui.dp(5).toFloat()
+    init { binder.bind { p -> accent = p.accent; muted = p.stroke; invalidate() } }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (values.isEmpty()) return
+        val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
+        val gap = width.toFloat() / (values.size * 1.65f)
+        val barWidth = gap * 0.72f
+        val base = height * 0.70f
+        values.forEachIndexed { index, item ->
+            val left = index * gap + gap * 0.25f
+            val barHeight = (height * 0.48f) * (item.second / max)
+            paint.color = if (item.second > 0) accent else muted
+            canvas.drawRoundRect(RectF(left, base - barHeight, left + barWidth, base), radius, radius, paint)
+            paint.color = android.graphics.Color.GRAY
+            paint.textSize = 10f * resources.displayMetrics.scaledDensity
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
+        }
+    }
+}
