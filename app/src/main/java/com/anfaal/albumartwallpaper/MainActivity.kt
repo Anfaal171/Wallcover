@@ -312,7 +312,7 @@ class MainActivity : Activity() {
             )
             s.setSpan(
                 ForegroundColorSpan(p.accent),
-                s.indexOf("WALLPAPER"),
+                s.indexOf("WALL."),
                 s.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
