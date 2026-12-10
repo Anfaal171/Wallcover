@@ -183,10 +183,11 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             gravity = Gravity.CENTER
             setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
             setOnClickListener {
-                val art = ArtState.now.art
+                val now = ArtState.now
+                val art = now.art
                 if (art == null) Toast.makeText(act, "No artwork is currently loaded", Toast.LENGTH_SHORT).show()
                 else {
-                    val ok = WallpaperVault.save(act, art, current.title, current.artist, current.album)
+                    val ok = WallpaperVault.save(act, art, now.title, now.artist, now.album)
                     Toast.makeText(act, if (ok) "Saved in Wallpaper Vault" else "Couldn't save artwork", Toast.LENGTH_SHORT).show()
                     rebuild()
                 }
@@ -195,6 +196,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         ui.solidBg(save, 18) { it.accent }
         root.addView(save, ui.mw(0, 14))
 
+        lateinit var itemsContainer: LinearLayout
         val searchBox = EditText(act).apply {
             hint = "Search title, artist or album"
             setSingleLine(true)
@@ -225,7 +227,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         filters.addView(sort, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(8) })
         root.addView(filters, ui.mw(0, 14))
 
-        val itemsContainer = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        itemsContainer = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         root.addView(itemsContainer)
         renderItemsInto(itemsContainer)
         return root
