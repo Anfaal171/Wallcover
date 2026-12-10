@@ -159,9 +159,9 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             gravity = Gravity.CENTER
             setOnClickListener { stop(); onClose() }
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
-        header.addView(ui.label("WALLPAPER LIBRARY", 11f, Role.DIM, true))
+        header.addView(ui.label("YOUR COLLECTION", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f })
         root.addView(header)
-        root.addView(ui.label("Wallpaper\nVault", 36f, Role.TEXT, true).apply {
+        root.addView(ui.label("WALLPAPER\nVAULT", 32f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f;
             setPadding(0, ui.dp(14), 0, ui.dp(4))
         })
         root.addView(ui.label("Keep your favourite album artwork, ready to restore anytime.", 14f, Role.DIM).apply {
@@ -169,7 +169,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         })
 
         val auto = android.widget.Switch(act).apply {
-            text = "Automatically save new wallpapers"
+            text = "AUTO-SAVE NEW WALLPAPERS"
             isChecked = WallpaperVault.autoSaveEnabled(act)
             setOnCheckedChangeListener { _, checked -> WallpaperVault.setAutoSave(act, checked) }
         }
@@ -179,7 +179,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         root.addView(auto, ui.mw(0, 12))
 
         val current = ArtState.now
-        val save = ui.label("＋  Save current artwork", 14f, Role.ON_ACCENT, true).apply {
+        val save = ui.label("＋  SAVE CURRENT ARTWORK", 13f, Role.ON_ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }.apply {
             gravity = Gravity.CENTER
             setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
             setOnClickListener {
@@ -198,7 +198,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
 
         lateinit var itemsContainer: LinearLayout
         val searchBox = EditText(act).apply {
-            hint = "Search title, artist or album"
+            hint = "SEARCH TITLE, ARTIST OR ALBUM"
             setSingleLine(true)
             setText(search)
             setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
@@ -212,13 +212,13 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         root.addView(searchBox, ui.mw(0, 8))
 
         val filters = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val fav = ui.label(if (favoritesOnly) "★ Favourites" else "☆ Favourites", 12f, Role.TEXT, true).apply {
+        val fav = ui.label(if (favoritesOnly) "★ FAVOURITES" else "☆ FAVOURITES", 11f, Role.TEXT, true).apply {
             setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             setOnClickListener { favoritesOnly = !favoritesOnly; rebuild() }
         }
         ui.glassBg(fav, 14)
         filters.addView(fav, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        val sort = ui.label("Sort: ${sortNames[sortMode]}", 12f, Role.TEXT, true).apply {
+        val sort = ui.label("SORT: ${sortNames[sortMode].uppercase(Locale.getDefault())}", 11f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
             setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             setOnClickListener { sortMode = (sortMode + 1) % sortNames.size; rebuild() }
