@@ -151,71 +151,68 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): View {
         val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(12))
-            minimumHeight = ui.dp(184)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+            minimumHeight = ui.dp(88)
             isClickable = true
             setOnClickListener { action() }
         }
 
-        val ic = ui.label(icon, 20f, Role.TEXT).apply {
+        val ic = ui.label(icon, 19f, Role.TEXT).apply {
             gravity = Gravity.CENTER
         }
         ui.circleBg(ic) { it.chipFill }
-        c.addView(ic, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)))
+        val iconLp = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
+        iconLp.rightMargin = ui.dp(12)
+        c.addView(ic, iconLp)
 
-        val t = ui.label(title, 15f, Role.TEXT, true).apply {
-            setPadding(0, ui.dp(10), 0, ui.dp(3))
+        val copy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val t = ui.label(title, 14f, Role.TEXT, true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        c.addView(t)
-
-        val description = ui.label(sub, 12f, Role.DIM).apply {
+        val description = ui.label(sub, 11f, Role.DIM).apply {
             maxLines = 2
-            minLines = 2
+            minLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, ui.dp(2), 0, 0)
         }
-        c.addView(description)
+        copy.addView(t)
+        copy.addView(description)
+        c.addView(copy, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
-        c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-        val chip = ui.label("CHECKING", 10f, Role.TEXT, true).apply {
+        val chip = ui.label("CHECKING", 9f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.create(
-                "monospace",
-                android.graphics.Typeface.BOLD
-            )
-            setPadding(ui.dp(9), ui.dp(6), ui.dp(9), ui.dp(6))
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(7))
             maxLines = 1
         }
-
         val tile = Tile(chip, done)
         tiles.add(tile)
 
         binder.bind { p ->
-            chip.setTextColor(if (tile.isDone) p.onAccent else p.text)
+            chip.setTextColor(if (tile.isDone) p.onAccent else p.textDim)
             chip.background = ui.rounded(
                 if (tile.isDone) p.accent else p.chipFill,
-                10
+                8
             )
         }
+        val chipLp = LinearLayout.LayoutParams(ui.WRAP, ui.WRAP)
+        chipLp.leftMargin = ui.dp(8)
+        c.addView(chip, chipLp)
 
-        c.addView(
-            chip,
-            LinearLayout.LayoutParams(ui.WRAP, ui.dp(28))
-        )
-
-        return ui.glassSurface(blurTarget, c, 18, true)
+        return ui.glassSurface(blurTarget, c, 14, true).apply {
+            setOnClickListener { action() }
+        }
     }
 
     private fun gridLp(): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(0, ui.WRAP, 1f)
-        p.setMargins(
-            ui.dp(6), ui.dp(6),
-            ui.dp(6), ui.dp(6)
-        )
+        val p = LinearLayout.LayoutParams(ui.MATCH, ui.WRAP)
+        p.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
         return p
     }
 
@@ -513,7 +510,7 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
 
         head.addView(
-            ui.label("SETUP CHECKLIST", 16f, Role.TEXT, true),
+            ui.label("GET STARTED", 16f, Role.TEXT, true),
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -523,7 +520,7 @@ class MainActivity : Activity() {
         root.addView(head, ui.mw())
 
         val setupIntro = ui.label(
-            "A few quick steps to get Coverwall working properly.",
+            "Finish these four steps to get your live wallpaper ready.",
             12f,
             Role.DIM
         )
@@ -531,7 +528,7 @@ class MainActivity : Activity() {
         root.addView(setupIntro)
 
         val row1 = LinearLayout(this)
-        row1.orientation = LinearLayout.HORIZONTAL
+        row1.orientation = LinearLayout.VERTICAL
 
         row1.addView(
             setupCard(
@@ -570,7 +567,7 @@ class MainActivity : Activity() {
         root.addView(row1, ui.mw())
 
         val row2 = LinearLayout(this)
-        row2.orientation = LinearLayout.HORIZONTAL
+        row2.orientation = LinearLayout.VERTICAL
 
         row2.addView(
             setupCard(
@@ -695,7 +692,7 @@ class MainActivity : Activity() {
             if (t.isDone) ready++
         }
 
-        setupCount.text = "$ready / ${tiles.size} COMPLETE"
+        setupCount.text = "$ready OF ${tiles.size} READY"
 
         val c = TypoSettings.load(this)
         typoSub.text =
