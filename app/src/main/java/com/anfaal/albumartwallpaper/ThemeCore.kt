@@ -44,14 +44,14 @@ data class AppPalette(
             .joinToString(",") + "," + (if (dark) "1" else "0")
 
     companion object {
-        // the original CoverWall look (also the fallback when there is no artwork)
+        // Coverwall pixel-art light palette, used when no album palette is active.
         val ORIGINAL = AppPalette(
-            0xFF0F4A38.toInt(), 0xFF051C15.toInt(),
-            0xFFA3FF8A.toInt(), 0xFF06231B.toInt(),
-            0xFFFFFFFF.toInt(), 0xFF9DB8AC.toInt(),
-            0x14FFFFFF, 0x2EFFFFFF, 0x26FFFFFF,
-            0xFFFF8A7A.toInt(),
-            true
+            0xFFDDF2FF.toInt(), 0xFFB8DDF7.toInt(),
+            0xFFFF8FCB.toInt(), 0xFF173F68.toInt(),
+            0xFF17466F.toInt(), 0xFF527493.toInt(),
+            0xFFF7FCFF.toInt(), 0xFF24577D.toInt(), 0xFFEAF6FF.toInt(),
+            0xFFD85C73.toInt(),
+            false
         )
 
         fun parse(s: String): AppPalette? {
