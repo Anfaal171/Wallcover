@@ -132,10 +132,10 @@ class MainActivity : Activity() {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.setPadding(
-            ui.dp(16), ui.dp(16),
-            ui.dp(16), ui.dp(16)
+            ui.dp(14), ui.dp(14),
+            ui.dp(14), ui.dp(14)
         )
-        c.minimumHeight = ui.dp(160)
+        c.minimumHeight = ui.dp(132)
         c.isClickable = true
         c.setOnClickListener { action() }
 
@@ -260,13 +260,13 @@ class MainActivity : Activity() {
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 34f
-        heading.typeface = ui.font(true)
+        heading.textSize = 30f
+        heading.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
         heading.setLineSpacing(0f, 1.05f)
 
         binder.bind { p ->
             val s = SpannableString(
-                "Every song\nbecomes your\nwallpaper"
+                "YOUR MUSIC.\nYOUR WALLPAPER."
             )
             s.setSpan(
                 ForegroundColorSpan(p.accent),
@@ -294,7 +294,7 @@ class MainActivity : Activity() {
         root.addView(hero, ui.mw(8, 8))
 
         val sub = ui.label(
-            "Coverwall paints your home and lock screen with the cover of whatever you're playing on Spotify.",
+            "YOUR ALBUM ART, TURNED INTO LIVE WALLPAPER.",
             14f,
             Role.DIM
         )
@@ -382,7 +382,7 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
 
         head.addView(
-            ui.label("Setup", 18f, Role.TEXT, true),
+            ui.label("GETTING STARTED", 16f, Role.TEXT, true),
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -477,28 +477,28 @@ class MainActivity : Activity() {
 
         root.addView(row2, ui.mw())
 
-        val typo = navCard("Now Playing Typography")
+        val typo = navCard("NOW PLAYING TYPE")
         typoSub = typo.second
         typo.first.setOnClickListener {
             openScreen(TypographyScreen(this) { showHome() })
         }
         root.addView(typo.first, ui.mw(12, 0))
 
-        val theme = navCard("Dynamic Theme")
+        val theme = navCard("COLOUR & THEME")
         themeSub = theme.second
         theme.first.setOnClickListener {
             openScreen(ThemeScreen(this) { showHome() })
         }
         root.addView(theme.first, ui.mw(12, 0))
 
-        val wrapped = navCard("Music Wrapped")
+        val wrapped = navCard("MUSIC WRAPPED")
         wrapped.second.text = "Your listening reports, top music and trends"
         wrapped.first.setOnClickListener {
             openScreen(MusicWrappedScreen(this) { showHome() })
         }
         root.addView(wrapped.first, ui.mw(12, 0))
 
-        val vault = navCard("Wallpaper Vault")
+        val vault = navCard("WALLPAPER VAULT")
         vault.second.text = "Save, organise and restore your favourite album artwork"
         vault.first.setOnClickListener {
             openScreen(WallpaperVaultScreen(this) { showHome() })
