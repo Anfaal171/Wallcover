@@ -140,12 +140,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         top.addView(ui.label("YOUR MUSIC", 11f, Role.DIM, true).apply { letterSpacing = 0.16f })
         root.addView(top)
-        root.addView(ui.label("YOUR SOUND.\nYOUR STORY.", 30f, Role.TEXT, true).apply {
+        root.addView(ui.label("THE LISTENING\nARCADE", 30f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.02f
+            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.035f
         })
-        root.addView(ui.label("A snapshot of what you've been listening to.", 14f, Role.DIM).apply {
-            setPadding(0, 0, 0, ui.dp(20))
+        root.addView(ui.label("YOUR MUSIC, MAPPED OUT.", 11f, Role.ACCENT, true).apply {
+            letterSpacing = 0.12f
+            setPadding(0, 0, 0, ui.dp(18))
         })
         val tabs = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -178,33 +179,30 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         body.addView(ui.label("${period.label} REPORT · $range", 10f, Role.ACCENT, true).apply {
             letterSpacing = 0.10f; setPadding(ui.dp(2), ui.dp(18), 0, ui.dp(10))
         })
-        val metrics = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-        val timeCard = LinearLayout(act).apply {
+        val hero = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(14), ui.dp(16), ui.dp(10), ui.dp(16))
-            ui.glassBg(this, 18, true)
+            setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(16))
+            ui.glassBg(this, 10, true)
         }
-        timeCard.addView(ui.label("LISTENING TIME", 9f, Role.ACCENT, true).apply { letterSpacing = 0.08f })
-        timeCard.addView(ui.label(formatDuration(data.duration), 25f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(8), 0, ui.dp(2))
+        hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
+            letterSpacing = 0.12f
         })
-        val playCard = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(14), ui.dp(16), ui.dp(10), ui.dp(16))
-            ui.glassBg(this, 18, true)
+        hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(0, ui.dp(8), 0, ui.dp(4))
+        })
+        val heroFooter = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        playCard.addView(ui.label("QUALIFYING PLAYS", 9f, Role.ACCENT, true).apply { letterSpacing = 0.05f })
-        playCard.addView(ui.label(data.plays.toString(), 25f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(8), 0, ui.dp(2))
+        heroFooter.addView(ui.label("◈  ${data.plays} QUALIFYING PLAYS", 11f, Role.DIM, true))
+        hero.addView(heroFooter, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
+            topMargin = ui.dp(6)
         })
-        metrics.addView(timeCard, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { rightMargin = ui.dp(6) })
-        metrics.addView(playCard, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(6) })
-        body.addView(metrics)
-        body.addView(ui.label("LISTENING TREND", 15f, Role.TEXT, true).apply {
+        body.addView(hero)
+        body.addView(ui.label("01  /  LISTENING TREND", 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.03f
+            letterSpacing = 0.015f
             setPadding(0, ui.dp(24), 0, ui.dp(10))
         })
         val chartPanel = LinearLayout(act).apply {
@@ -229,9 +227,14 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     }
 
     private fun addRankings(root: LinearLayout, title: String, rows: List<Pair<String, Int>>) {
-        root.addView(ui.label(title.uppercase(Locale.getDefault()), 16f, Role.TEXT, true).apply {
+        val sectionNo = when (title.lowercase(Locale.getDefault())) {
+            "top artists" -> "02"
+            "top albums" -> "03"
+            else -> "04"
+        }
+        root.addView(ui.label("${sectionNo}  /  ${title.uppercase(Locale.getDefault())}", 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.02f
+            letterSpacing = 0.015f
             setPadding(0, ui.dp(22), 0, ui.dp(9))
         })
         if (rows.isEmpty()) root.addView(ui.label("Not enough data yet.", 13f, Role.DIM))
