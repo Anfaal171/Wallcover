@@ -497,6 +497,17 @@ class MainActivity : Activity() {
         }
         root.addView(stats.first, ui.mw(12, 0))
 
+        val motion = navCard("Motion Artwork")
+        motion.second.text = if (MotionArtworkSettings.isEnabled(this)) {
+            "On · cinematic movement enabled"
+        } else {
+            "Off · static album artwork"
+        }
+        motion.first.setOnClickListener {
+            openScreen(MotionArtworkScreen(this) { showHome() })
+        }
+        root.addView(motion.first, ui.mw(12, 0))
+
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
