@@ -153,8 +153,8 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-            minimumHeight = ui.dp(82)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+            minimumHeight = ui.dp(76)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         ui.circleBg(ic) { it.chipFill }
-        val iconLp = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+        val iconLp = LinearLayout.LayoutParams(ui.dp(36), ui.dp(36))
         iconLp.rightMargin = ui.dp(12)
         c.addView(ic, iconLp)
 
@@ -710,7 +710,7 @@ class MainActivity : Activity() {
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
-            t.chip.text = if (t.isDone) "DONE ✓" else "SET UP"
+            t.chip.text = if (t.isDone) "READY ✓" else "OPEN"
             if (t.isDone) ready++
         }
 
