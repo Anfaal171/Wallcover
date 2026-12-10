@@ -528,10 +528,10 @@ class MainActivity : Activity() {
         root.addView(setupIntro)
 
         val progressTrack = FrameLayout(this).apply {
-            background = ui.rounded(binder.current().chipFill, 6)
+            background = ui.rounded(ThemeManager.shown.chipFill, 6)
         }
         val progressFill = View(this).apply {
-            background = ui.rounded(binder.current().accent, 6)
+            background = ui.rounded(ThemeManager.shown.accent, 6)
         }
         progressTrack.addView(progressFill, FrameLayout.LayoutParams(0, ui.dp(7)))
         binder.bind { p ->
