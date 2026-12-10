@@ -153,9 +153,10 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
-            minimumHeight = ui.dp(88)
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+            minimumHeight = ui.dp(82)
             isClickable = true
+            isFocusable = true
             setOnClickListener { action() }
         }
 
@@ -163,7 +164,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         ui.circleBg(ic) { it.chipFill }
-        val iconLp = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
+        val iconLp = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
         iconLp.rightMargin = ui.dp(12)
         c.addView(ic, iconLp)
 
@@ -175,7 +176,7 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        val description = ui.label(sub, 11f, Role.DIM).apply {
+        val description = ui.label(sub, 12f, Role.DIM).apply {
             maxLines = 2
             minLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -188,7 +189,8 @@ class MainActivity : Activity() {
         val chip = ui.label("CHECKING", 9f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(7))
+            letterSpacing = 0.04f
+            setPadding(ui.dp(9), ui.dp(7), ui.dp(9), ui.dp(7))
             maxLines = 1
         }
         val tile = Tile(chip, done)
@@ -510,11 +512,13 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
 
         head.addView(
-            ui.label("SETUP CHECKLIST", 16f, Role.TEXT, true),
+            ui.label("GETTING STARTED", 16f, Role.TEXT, true),
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
-        setupCount = ui.label("", 13f, Role.ACCENT, true)
+        setupCount = ui.label("", 12f, Role.ACCENT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+        }
         head.addView(setupCount)
         head.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8))
         root.addView(head, ui.mw())
@@ -553,7 +557,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🔔",
                 "Notifications",
-                "Let Coverwall detect Spotify playback",
+                "Allow Coverwall to detect what's playing",
                 { notifOn() }
             ) {
                 startActivity(
@@ -567,7 +571,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🔋",
                 "Battery",
-                "Keep playback detection running",
+                "Allow background playback detection",
                 {
                     (getSystemService(Context.POWER_SERVICE) as PowerManager)
                         .isIgnoringBatteryOptimizations(packageName)
@@ -592,7 +596,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🖼️",
                 "Default image",
-                "Choose the artwork shown between songs",
+                "Pick the fallback artwork when music stops",
                 { File(filesDir, "default.jpg").exists() }
             ) {
                 pickImage()
@@ -604,7 +608,7 @@ class MainActivity : Activity() {
             setupCard(
                 "✨",
                 "Live wallpaper",
-                "Apply Coverwall to both screens",
+                "Set Coverwall on your Home and Lock screens",
                 {
                     WallpaperManager.getInstance(this)
                         .wallpaperInfo?.packageName == packageName
@@ -710,7 +714,7 @@ class MainActivity : Activity() {
             if (t.isDone) ready++
         }
 
-        setupCount.text = "$ready OF ${tiles.size} READY"
+        setupCount.text = "$ready / ${tiles.size} READY"
 
         val c = TypoSettings.load(this)
         typoSub.text =
