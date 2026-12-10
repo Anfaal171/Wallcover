@@ -194,7 +194,8 @@ class MainActivity : Activity() {
             ui.dp(18), ui.dp(16),
             ui.dp(18), ui.dp(16)
         )
-        row.isClickable = true
+        // Let the outer BlurView receive taps for navigation.
+        row.isClickable = false
 
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
