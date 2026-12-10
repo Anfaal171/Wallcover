@@ -188,9 +188,12 @@ class MainActivity : Activity() {
 
         val chip = ui.label("CHECKING", 9f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = ui.dp(72)
+            minHeight = ui.dp(32)
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.04f
-            setPadding(ui.dp(9), ui.dp(7), ui.dp(9), ui.dp(7))
+            letterSpacing = 0.025f
+            setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
             maxLines = 1
         }
         val tile = Tile(chip, done)
@@ -545,7 +548,7 @@ class MainActivity : Activity() {
             }
             val ready = tiles.count { it.isDone }
             progressFill.layoutParams = FrameLayout.LayoutParams(
-                progressTrack.width * ready / 4,
+                progressTrack.width * ready / tiles.size.coerceAtLeast(1),
                 ui.dp(7),
                 Gravity.START
             )
@@ -717,7 +720,7 @@ class MainActivity : Activity() {
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
-            t.chip.text = if (t.isDone) "READY ✓" else "OPEN"
+            t.chip.text = if (t.isDone) "DONE ✓" else "SET UP"
             if (t.isDone) ready++
         }
 
