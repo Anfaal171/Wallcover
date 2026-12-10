@@ -78,7 +78,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             onClose()
         }
         root.addView(back)
-        root.addView(ui.label("Typography", 28f, Role.TEXT, true))
+        root.addView(ui.label("NOW PLAYING TYPE", 24f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f })
         val sub = ui.label("Song title and artist on your wallpaper. Same look for every song.", 14f, Role.DIM)
         sub.setPadding(0, ui.dp(4), 0, ui.dp(14))
         root.addView(sub)
@@ -124,7 +124,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
-        enRow.addView(ui.label("Show typography", 17f, Role.TEXT, true),
+        enRow.addView(ui.label("SHOW TYPOGRAPHY", 14f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sw = Switch(act)
         sw.isChecked = draft.enabled
@@ -149,7 +149,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         controls.orientation = LinearLayout.VERTICAL
         controls.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
         ui.glassBg(controls, 24)
-        controls.addView(ui.label("Text position", 16f, Role.TEXT, true))
+        controls.addView(ui.label("TEXT POSITION", 14f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) })
 
         val positions = listOf("auto" to "Auto", "top" to "Top", "upper" to "Upper", "center" to "Center", "lower" to "Lower", "bottom" to "Bottom")
         val posRow = LinearLayout(act)
