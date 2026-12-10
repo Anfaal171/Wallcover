@@ -17,6 +17,7 @@ data class ListeningSummary(
     val totalMs: Long,
     val artists: List<Pair<String, Int>>,
     val albums: List<Pair<String, Int>>,
+    val genres: List<Pair<String, Int>>,
     val timeline: List<ListeningEntry>
 )
 
@@ -29,29 +30,34 @@ data class ListeningEntry(
 )
 
 class ListeningDatabase(context: Context) :
-    SQLiteOpenHelper(context, "coverwall_listening.db", null, 1) {
+    SQLiteOpenHelper(context, "coverwall_listening.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE sessions (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                 "title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL," +
-                "started_at INTEGER NOT NULL, duration_ms INTEGER NOT NULL)"
+                "started_at INTEGER NOT NULL, duration_ms INTEGER NOT NULL, genre TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL("CREATE INDEX sessions_artist ON sessions(artist)")
         db.execSQL("CREATE INDEX sessions_album ON sessions(album)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE sessions ADD COLUMN genre TEXT NOT NULL DEFAULT ''")
+        }
+    }
 
     @Synchronized
-    fun addSession(title: String, artist: String, album: String, startedAt: Long, durationMs: Long): Long {
+    fun addSession(title: String, artist: String, album: String, startedAt: Long, durationMs: Long, genre: String): Long {
         val values = android.content.ContentValues().apply {
             put("title", title)
             put("artist", artist)
             put("album", album)
             put("started_at", startedAt)
             put("duration_ms", durationMs)
+            put("genre", genre)
         }
         return writableDatabase.insert("sessions", null, values)
     }
@@ -98,7 +104,7 @@ class ListeningDatabase(context: Context) :
                 )
             }
         }
-        return ListeningSummary(plays, total, grouped("artist"), grouped("album"), timeline)
+        return ListeningSummary(plays, total, grouped("artist"), grouped("album"), grouped("genre"), timeline)
     }
 }
 
@@ -109,13 +115,14 @@ object ListeningTracker {
     private var title = ""
     private var artist = ""
     private var album = ""
+    private var genre = ""
     private var startedAt = 0L
     private var accumulated = 0L
     private var segmentStartedAt = 0L
     private var rowId = -1L
 
     @Synchronized
-    fun update(context: Context, newTitle: String, newArtist: String, newAlbum: String, playing: Boolean) {
+    fun update(context: Context, newTitle: String, newArtist: String, newAlbum: String, playing: Boolean, newGenre: String = "") {
         val newKey = "$newTitle|$newArtist|$newAlbum"
         if (key != newKey) {
             pauseSegment()
@@ -123,6 +130,7 @@ object ListeningTracker {
             title = newTitle
             artist = newArtist
             album = newAlbum
+            genre = newGenre
             startedAt = System.currentTimeMillis()
             accumulated = 0L
             rowId = -1L
@@ -132,7 +140,7 @@ object ListeningTracker {
             val total = accumulated + (System.currentTimeMillis() - segmentStartedAt)
             if (rowId < 0 && total >= QUALIFY_MS) {
                 val db = database ?: ListeningDatabase(context.applicationContext).also { database = it }
-                rowId = db.addSession(title, artist, album, startedAt, total)
+                rowId = db.addSession(title, artist, album, startedAt, total, genre)
             }
             if (rowId >= 0) {
                 val db = database ?: ListeningDatabase(context.applicationContext).also { database = it }
@@ -150,6 +158,7 @@ object ListeningTracker {
         title = ""
         artist = ""
         album = ""
+        genre = ""
         startedAt = 0L
         accumulated = 0L
         rowId = -1L
