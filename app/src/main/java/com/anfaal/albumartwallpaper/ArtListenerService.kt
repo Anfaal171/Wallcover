@@ -152,10 +152,11 @@ class ArtListenerService : NotificationListenerService() {
         bitmap: Bitmap,
         title: String,
         artist: String,
-        album: String
+        album: String,
+        edgeGlow: Boolean = false
     ) {
         if (requestId != seq.get()) return
-        ArtState.set(bitmap, title, artist, album)
+        ArtState.set(bitmap, title, artist, album, edgeGlow)
     }
 
     private fun load(
@@ -186,7 +187,7 @@ class ArtListenerService : NotificationListenerService() {
 
             // Replace the temporary Spotify cover when the iTunes image is ready.
             if (itunesArtwork != null) {
-                push(requestId, itunesArtwork, title, artist, album)
+                push(requestId, itunesArtwork, title, artist, album, edgeGlow = true)
             } else if (spotifyFallback == null) {
                 main.post {
                     if (requestId == seq.get()) lastKey = ""
