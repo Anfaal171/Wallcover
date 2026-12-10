@@ -72,6 +72,7 @@ class ArtWallpaperService : WallpaperService() {
         private var motionEnabled = false
         private var tiltX = 0f
         private var tiltY = 0f
+        private var motionColors = intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
         private val motionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -147,6 +148,7 @@ class ArtWallpaperService : WallpaperService() {
             if (dead || w == 0 || h == 0) return
             val snap = ArtState.now
             motionEnabled = MotionArtworkSettings.isEnabled(applicationContext)
+            if (motionEnabled) motionColors = sampleMotionColors(snap.art)
             syncMotionSensor()
             val cfg = TypoSettings.load(applicationContext)
             val my = ++gen
@@ -225,7 +227,7 @@ class ArtWallpaperService : WallpaperService() {
             }
 
             if (next != null || edgeGlowActive || (motionEnabled && ArtState.now.art != null)) {
-                ui.postDelayed(tick, 16)
+                ui.postDelayed(tick, 33)
             }
         }
 
@@ -248,36 +250,73 @@ class ArtWallpaperService : WallpaperService() {
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+        private fun sampleMotionColors(bitmap: Bitmap?): IntArray {
+            if (bitmap == null || bitmap.width == 0 || bitmap.height == 0) {
+                return intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
+            }
+            return try {
+                val points = arrayOf(
+                    0.25f to 0.25f, 0.75f to 0.25f,
+                    0.25f to 0.75f, 0.75f to 0.75f,
+                    0.5f to 0.5f
+                )
+                points.map { (px, py) ->
+                    val color = bitmap.getPixel(
+                        (bitmap.width * px).toInt().coerceIn(0, bitmap.width - 1),
+                        (bitmap.height * py).toInt().coerceIn(0, bitmap.height - 1)
+                    )
+                    val hsv = FloatArray(3)
+                    Color.colorToHSV(color, hsv)
+                    hsv[1] = (hsv[1] * 1.45f).coerceIn(0.48f, 1f)
+                    hsv[2] = (hsv[2] * 1.12f).coerceIn(0.55f, 1f)
+                    Color.HSVToColor(hsv)
+                }.toIntArray()
+            } catch (_: Exception) {
+                intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
+            }
+        }
+
         private fun drawMotionArtwork(canvas: Canvas) {
             if (!motionEnabled || ArtState.now.art == null || w <= 0 || h <= 0) return
             val time = SystemClock.uptimeMillis() / 1000f
+            val colors = motionColors
 
-            // Soft ambient light pools, kept subtle so typography remains readable.
-            val glowX = w * (0.22f + 0.035f * kotlin.math.sin(time * 0.31f))
-            val glowY = h * (0.28f + 0.045f * kotlin.math.cos(time * 0.27f))
+            // Slow, colour-matched light blooms create visible depth behind the artwork.
             motionPaint.style = Paint.Style.FILL
-            motionPaint.shader = android.graphics.RadialGradient(
-                glowX, glowY, minOf(w, h) * 0.34f,
-                intArrayOf(0x24FFFFFF, 0x08FFFFFF, 0x00FFFFFF),
-                floatArrayOf(0f, 0.48f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), motionPaint)
+            for (i in 0 until 3) {
+                val phase = time * (0.22f + i * 0.07f) + i * 2.1f
+                val cx = w * (0.18f + i * 0.31f) + kotlin.math.sin(phase) * w * 0.055f
+                val cy = h * (0.24f + (i % 2) * 0.48f) + kotlin.math.cos(phase * 0.8f) * h * 0.045f
+                val color = colors[i % colors.size]
+                motionPaint.shader = android.graphics.RadialGradient(
+                    cx, cy, minOf(w, h) * 0.30f,
+                    intArrayOf((0x42 shl 24) or (color and 0x00FFFFFF), (0x18 shl 24) or (color and 0x00FFFFFF), 0x00000000),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), motionPaint)
+            }
             motionPaint.shader = null
 
-            // Slow drifting dust particles, concentrated away from the centre.
-            for (i in 0 until 22) {
+            // Three depth layers of coloured motes, with a visible soft halo.
+            for (i in 0 until 36) {
                 val seed = i * 37.17f
+                val layer = i % 3
                 val xBase = ((i * 0.6180339f) % 1f) * w
                 val yBase = ((i * 0.381966f) % 1f) * h
-                val driftX = kotlin.math.sin(time * (0.16f + (i % 4) * 0.035f) + seed) * 13f
-                val driftY = kotlin.math.cos(time * (0.19f + (i % 3) * 0.04f) + seed) * 19f
+                val speed = 0.18f + layer * 0.12f
+                val driftX = kotlin.math.sin(time * speed + seed) * (12f + layer * 7f)
+                val driftY = kotlin.math.cos(time * (speed * 0.9f) + seed) * (20f + layer * 9f)
                 val x = (xBase + driftX + w) % w
                 val y = (yBase + driftY + h) % h
-                val pulse = 0.5f + 0.5f * kotlin.math.sin(time * 0.7f + seed)
-                val alpha = (18f + pulse * 48f).toInt()
-                val radius = 1.1f + (i % 3) * 0.65f
-                motionPaint.color = (alpha shl 24) or 0x00FFFFFF
+                val pulse = 0.45f + 0.55f * kotlin.math.sin(time * 0.9f + seed)
+                val radius = 1.8f + layer * 0.9f + pulse * 1.2f
+                val color = colors[i % colors.size]
+                val rgb = color and 0x00FFFFFF
+
+                motionPaint.color = ((22 + pulse * 24).toInt() shl 24) or rgb
+                canvas.drawCircle(x, y, radius * 3.8f, motionPaint)
+                motionPaint.color = ((95 + pulse * 95).toInt() shl 24) or rgb
                 canvas.drawCircle(x, y, radius, motionPaint)
             }
         }
@@ -385,8 +424,8 @@ class ArtWallpaperService : WallpaperService() {
                 val base = shown
                 canvas.save()
                 if (motionEnabled && ArtState.now.art != null) {
-                    canvas.scale(1.025f, 1.025f, w / 2f, h / 2f)
-                    canvas.translate(tiltX * 8f, tiltY * 8f)
+                    canvas.scale(1.045f, 1.045f, w / 2f, h / 2f)
+                    canvas.translate(tiltX * 18f, tiltY * 18f)
                 }
                 if (base != null) canvas.drawBitmap(base, 0f, 0f, null) else canvas.drawColor(Color.BLACK)
                 val n = next
