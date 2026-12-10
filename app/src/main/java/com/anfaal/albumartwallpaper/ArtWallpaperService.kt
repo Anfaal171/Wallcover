@@ -5,6 +5,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.SweepGradient
+import android.graphics.Matrix
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,7 +19,13 @@ import java.util.concurrent.Executors
 
 // Shared between the music listener, the settings screen and the wallpaper
 object ArtState {
-    class Now(val art: Bitmap?, val title: String, val artist: String, val album: String) {
+    class Now(
+        val art: Bitmap?,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val edgeGlow: Boolean = false
+    ) {
         val key: String get() = "$title|$artist|$album"
     }
 
@@ -25,8 +34,14 @@ object ArtState {
     val current: Bitmap? get() = now.art
     val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-    fun set(b: Bitmap?, title: String = "", artist: String = "", album: String = "") {
-        now = Now(b, title, artist, album)
+    fun set(
+        b: Bitmap?,
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+        edgeGlow: Boolean = false
+    ) {
+        now = Now(b, title, artist, album, edgeGlow)
         refresh()
     }
 
@@ -44,6 +59,20 @@ class ArtWallpaperService : WallpaperService() {
         private val ui = Handler(Looper.getMainLooper())
         private val io = Executors.newSingleThreadExecutor()
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val glowRect = RectF()
+        private val glowMatrix = Matrix()
+        private var glowShader: SweepGradient? = null
+        private var glowColors = intArrayOf(
+            Color.CYAN, Color.MAGENTA, Color.BLUE, Color.CYAN
+        )
+        private var edgeGlowStart = 0L
+        private val edgeGlowMs = 1200f
+        private var edgeGlowActive = false
         private var w = 0
         private var h = 0
         private var shown: Bitmap? = null
@@ -100,15 +129,16 @@ class ArtWallpaperService : WallpaperService() {
             try {
                 io.execute {
                     val frame = render(snap, cfg, ww, hh)
-                    ui.post { if (my == gen) show(frame, animate) }
+                    ui.post { if (my == gen) show(frame, animate, snap.edgeGlow) }
                 }
             } catch (e: Exception) {
             }
         }
 
-        private fun show(frame: Bitmap, animate: Boolean) {
+        private fun show(frame: Bitmap, animate: Boolean, useEdgeGlow: Boolean) {
             if (dead) return
             if (!animate || shown == null || !visible) {
+                edgeGlowActive = false
                 shown = frame
                 next = null
                 ui.removeCallbacks(tick)
@@ -127,6 +157,16 @@ class ArtWallpaperService : WallpaperService() {
             }
             next = frame
             start = SystemClock.uptimeMillis()
+            if (useEdgeGlow) {
+                glowColors = sampleEdgeColors(ArtState.now.art)
+                val cx = w / 2f
+                val cy = h / 2f
+                glowShader = SweepGradient(cx, cy, glowColors, null)
+                edgeGlowStart = SystemClock.uptimeMillis()
+                edgeGlowActive = true
+            } else {
+                edgeGlowActive = false
+            }
             ui.removeCallbacks(tick)
             ui.post(tick)
         }
@@ -141,14 +181,83 @@ class ArtWallpaperService : WallpaperService() {
             val n = next
             val p = if (n == null) 1f else progress()
             drawFrame(p)
-            if (n != null) {
-                if (p >= 1f) {
-                    shown = n
-                    next = null
-                } else {
-                    ui.postDelayed(tick, 16)
-                }
+
+            if (n != null && p >= 1f) {
+                shown = n
+                next = null
             }
+
+            val glowProgress = if (edgeGlowActive) {
+                ((SystemClock.uptimeMillis() - edgeGlowStart) / edgeGlowMs)
+                    .coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            if (edgeGlowActive && glowProgress >= 1f) {
+                edgeGlowActive = false
+            }
+
+            if (next != null || edgeGlowActive) {
+                ui.postDelayed(tick, 16)
+            }
+        }
+
+        private fun sampleEdgeColors(bitmap: Bitmap?): IntArray {
+            if (bitmap == null || bitmap.width == 0 || bitmap.height == 0) {
+                return intArrayOf(Color.CYAN, Color.MAGENTA, Color.BLUE, Color.CYAN)
+            }
+
+            val x = bitmap.width / 2
+            val y = bitmap.height / 2
+            return try {
+                intArrayOf(
+                    bitmap.getPixel(x, bitmap.height / 8),
+                    bitmap.getPixel(bitmap.width - 1, y),
+                    bitmap.getPixel(x, bitmap.height - 1),
+                    bitmap.getPixel(0, y),
+                    bitmap.getPixel(x, bitmap.height / 8)
+                ).map { color ->
+                    val r = (Color.red(color) * 0.72f + 255 * 0.28f).toInt()
+                    val g = (Color.green(color) * 0.72f + 255 * 0.28f).toInt()
+                    val b = (Color.blue(color) * 0.72f + 255 * 0.28f).toInt()
+                    Color.rgb(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+                }.toIntArray()
+            } catch (_: Exception) {
+                intArrayOf(Color.CYAN, Color.MAGENTA, Color.BLUE, Color.CYAN)
+            }
+        }
+
+        private fun drawEdgeGlow(canvas: Canvas) {
+            if (!edgeGlowActive || w <= 0 || h <= 0) return
+            val elapsed = SystemClock.uptimeMillis() - edgeGlowStart
+            val t = (elapsed / edgeGlowMs).coerceIn(0f, 1f)
+            val fade = if (t < 0.22f) t / 0.22f else (1f - t) / 0.78f
+            val alpha = (fade.coerceIn(0f, 1f) * 150).toInt()
+            if (alpha <= 0) return
+
+            val shader = glowShader ?: return
+            glowMatrix.setRotate(elapsed * 0.24f, w / 2f, h / 2f)
+            shader.setLocalMatrix(glowMatrix)
+            glowPaint.shader = shader
+
+            val inset = 18f
+            glowRect.set(inset, inset, w - inset, h - inset)
+
+            // Broad, soft outer aura, followed by a brighter narrow edge.
+            glowPaint.strokeWidth = 76f
+            glowPaint.alpha = (alpha * 0.28f).toInt()
+            canvas.drawRoundRect(glowRect, 54f, 54f, glowPaint)
+
+            glowPaint.strokeWidth = 38f
+            glowPaint.alpha = (alpha * 0.48f).toInt()
+            canvas.drawRoundRect(glowRect, 42f, 42f, glowPaint)
+
+            glowPaint.strokeWidth = 9f
+            glowPaint.alpha = alpha
+            canvas.drawRoundRect(glowRect, 30f, 30f, glowPaint)
+
+            glowPaint.shader = null
+            glowPaint.alpha = 255
         }
 
         private fun drawFrame(p: Float) {
@@ -168,6 +277,7 @@ class ArtWallpaperService : WallpaperService() {
                     canvas.drawBitmap(n, 0f, 0f, paint)
                     paint.alpha = 255
                 }
+                drawEdgeGlow(canvas)
             } finally {
                 try {
                     holder.unlockCanvasAndPost(canvas)
