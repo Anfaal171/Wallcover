@@ -118,7 +118,7 @@ object ListeningTracker {
     fun update(context: Context, newTitle: String, newArtist: String, newAlbum: String, playing: Boolean) {
         val newKey = "$newTitle|$newArtist|$newAlbum"
         if (key != newKey) {
-            finish()
+            pauseSegment()
             key = newKey
             title = newTitle
             artist = newArtist
