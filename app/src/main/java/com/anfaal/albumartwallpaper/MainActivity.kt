@@ -510,7 +510,7 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
 
         head.addView(
-            ui.label("GET STARTED", 16f, Role.TEXT, true),
+            ui.label("SETUP CHECKLIST", 16f, Role.TEXT, true),
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -520,7 +520,7 @@ class MainActivity : Activity() {
         root.addView(head, ui.mw())
 
         val setupIntro = ui.label(
-            "Finish these four steps to get your live wallpaper ready.",
+            "Complete these four steps once. Coverwall will handle the music and artwork from there.",
             12f,
             Role.DIM
         )
@@ -688,7 +688,7 @@ class MainActivity : Activity() {
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
-            t.chip.text = if (t.isDone) "READY ✓" else "TAP TO SET UP"
+            t.chip.text = if (t.isDone) "DONE ✓" else "SET UP"
             if (t.isDone) ready++
         }
 
