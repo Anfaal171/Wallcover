@@ -167,7 +167,7 @@ class ArtListenerService : NotificationListenerService() {
         spotifyFallback: Bitmap?
     ) {
         try {
-            // iTunes is the primary artwork source.
+            // Reuse a previously downloaded high-resolution iTunes cover immediately.
             val cacheKey = "itunes_v2_$key"
             val cached = readCache(cacheKey)
 
@@ -176,17 +176,18 @@ class ArtListenerService : NotificationListenerService() {
                 return
             }
 
-            val itunesArtwork = fetchItunes(cacheKey, title, artist, album)
-
-            if (itunesArtwork != null) {
-                push(requestId, itunesArtwork, title, artist, album)
-                return
-            }
-
-            // Spotify artwork is used only when iTunes has no usable match.
+            // Show Spotify artwork immediately while iTunes works in the background.
             if (spotifyFallback != null) {
                 push(requestId, spotifyFallback, title, artist, album)
-            } else {
+            }
+
+            // Download and validate the higher-resolution iTunes artwork.
+            val itunesArtwork = fetchItunes(cacheKey, title, artist, album)
+
+            // Replace the temporary Spotify cover when the iTunes image is ready.
+            if (itunesArtwork != null) {
+                push(requestId, itunesArtwork, title, artist, album)
+            } else if (spotifyFallback == null) {
                 main.post {
                     if (requestId == seq.get()) lastKey = ""
                 }
