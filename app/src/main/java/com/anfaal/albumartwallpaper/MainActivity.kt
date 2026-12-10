@@ -498,6 +498,12 @@ class MainActivity : Activity() {
 
         root.addView(row2, ui.mw())
 
+        val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
+        }
+        root.addView(settingsHeading, ui.mw())
+
         val typo = navCard("NOW PLAYING TYPE")
         typoSub = typo.second
         typo.first.setOnClickListener {
@@ -526,11 +532,6 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
         root.addView(libraryRow, ui.mw(0, 4))
 
-        val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
-        }
-        root.addView(settingsHeading, ui.mw())
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
