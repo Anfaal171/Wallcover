@@ -55,7 +55,7 @@ object TypographyRenderer {
         ctx: Context, art: Bitmap, title: String, artist: String, album: String,
         key: String, w: Int, h: Int, cfg: TypoConfig
     ): Result {
-        val ck = key + "|" + art.width + "|" + w + "x" + h + "|" + cfg.enabled
+        val ck = key + "|" + art.width + "|" + w + "x" + h + "|" + cfg.signature()
         results.get(ck)?.let { return it }
         val frame = fillFrame(art, w, h)
         var style: TypeStyle? = null
@@ -65,7 +65,7 @@ object TypographyRenderer {
             try {
                 val pk = key + "|" + w + "x" + h
                 val profile = profiles.get(pk) ?: analyze(frame).also { profiles.put(pk, it) }
-                draw(ctx, frame, profile, clean, artist)
+                draw(ctx, frame, profile, clean, artist, cfg)
                 style = LOOK.style
                 fontLabel = Fonts.byId(LOOK.titleFont).label
             } catch (t: Throwable) {
@@ -134,7 +134,7 @@ object TypographyRenderer {
         return (c and 0x00FFFFFF) or (min(255, max(0, a0)) shl 24)
     }
 
-    private fun draw(ctx: Context, frame: Bitmap, p: ArtProfile, title: String, artist: String) {
+    private fun draw(ctx: Context, frame: Bitmap, p: ArtProfile, title: String, artist: String, cfg: TypoConfig) {
         val w = frame.width.toFloat()
         val h = frame.height.toFloat()
         val d = LOOK
@@ -148,7 +148,8 @@ object TypographyRenderer {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
         tp.typeface = typeface(ctx, d.titleFont)
         tp.letterSpacing = d.titleTrack
-        var tSize = d.titleSize * w
+        val scale = cfg.size.coerceIn(50, 150) / 100f
+        var tSize = d.titleSize * w * scale
         val tMin = tSize * 0.35f
         tp.textSize = tSize
         var tl = layout(title, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
@@ -162,7 +163,7 @@ object TypographyRenderer {
         val ap = TextPaint(Paint.ANTI_ALIAS_FLAG)
         ap.typeface = typeface(ctx, d.artistFont)
         ap.letterSpacing = d.artistTrack
-        var aSize = d.artistSize * w
+        var aSize = d.artistSize * w * scale
         val aMin = aSize * 0.5f
         ap.textSize = aSize
         var al = layout(artistText, ap, maxW, normal, 1f, Int.MAX_VALUE)
@@ -186,7 +187,19 @@ object TypographyRenderer {
         val blockH = titleL.height + (if (artistL != null) gapPx + ruleBlock + artistH else 0f)
 
         // fixed position: left margin, same height on every song
-        val place = Placer.best(p, d.anchors, d.aligns, bwPx / w, blockH / h, margin)
+        val autoPlace = Placer.best(p, d.anchors, d.aligns, bwPx / w, blockH / h, margin)
+        val forcedCenter = when (cfg.pos) {
+            "top" -> 0.16f
+            "upper" -> 0.32f
+            "center" -> 0.50f
+            "lower" -> 0.70f
+            "bottom" -> 0.84f
+            else -> -1f
+        }
+        val place = if (forcedCenter >= 0f) {
+            val t = (forcedCenter - blockH / h / 2f).coerceIn(0.06f, 0.94f - blockH / h)
+            Place(autoPlace.l, t, autoPlace.align, autoPlace.cost)
+        } else autoPlace
         val colors = ColorPicker.choose(d.style, p, place.l, place.t, place.l + bwPx / w, place.t + blockH / h)
 
         val x0 = place.l * w
@@ -202,7 +215,7 @@ object TypographyRenderer {
         }
 
         // title
-        tp.color = colors.title
+        tp.color = withA(colors.title, cfg.opacity.coerceIn(0, 100) / 100f)
         if (colors.shadow) {
             tp.setShadowLayer(0.008f * w, 0f, 0.004f * w, colors.shadowColor)
         } else {
@@ -216,14 +229,14 @@ object TypographyRenderer {
         // short line between title and artist
         if (hasRule) {
             val rp = Paint(Paint.ANTI_ALIAS_FLAG)
-            rp.color = withA(colors.title, 0.9f)
+            rp.color = withA(colors.title, 0.9f * cfg.opacity.coerceIn(0, 100) / 100f)
             val ry = y0 + titleL.height + gapPx
             canvas.drawRect(x0, ry, x0 + 0.12f * w, ry + ruleH, rp)
         }
 
         // artist
         if (artistL != null) {
-            ap.color = withA(colors.artist, d.artistAlpha)
+            ap.color = withA(colors.artist, d.artistAlpha * cfg.opacity.coerceIn(0, 100) / 100f)
             if (colors.shadow) {
                 ap.setShadowLayer(0.006f * w, 0f, 0.003f * w, colors.shadowColor)
             } else {
