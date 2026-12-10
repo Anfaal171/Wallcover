@@ -88,7 +88,7 @@ class ThemeScreen(
         root.addView(back)
 
         root.addView(
-            ui.label("Dynamic Theme", 28f, Role.TEXT, true)
+            ui.label("COLOUR & THEME", 24f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }
         )
 
         val sub = ui.label(
@@ -110,7 +110,7 @@ class ThemeScreen(
         ui.glassBg(pal, 24)
 
         pal.addView(
-            ui.label("Current palette", 15f, Role.TEXT, true),
+            ui.label("CURRENT PALETTE", 13f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.03f },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -197,7 +197,7 @@ class ThemeScreen(
         // Appearance, always enabled
         val c2 = card()
         c2.addView(
-            ui.label("Appearance", 17f, Role.TEXT, true)
+            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
         )
 
         val chipRow = LinearLayout(act)
@@ -269,7 +269,7 @@ class ThemeScreen(
 
         val c3 = card()
         c3.addView(
-            ui.label("Lock theme", 17f, Role.TEXT, true)
+            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
         )
 
         lockHint = ui.label("", 12f, Role.DIM)
