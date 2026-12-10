@@ -315,7 +315,7 @@ private class TrendBars(
         val base = height * 0.68f
         val chartTop = height * 0.08f
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = ui.dp(1).toFloat()
+        paint.strokeWidth = resources.displayMetrics.density
         paint.color = muted
         for (line in 0..3) {
             val y = chartTop + (base - chartTop) * line / 3f
