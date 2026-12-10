@@ -81,7 +81,6 @@ class MainActivity : Activity() {
     private lateinit var statusSub: TextView
     private lateinit var typoSub: TextView
     private lateinit var themeSub: TextView
-    private lateinit var motionSub: TextView
     private lateinit var setupCount: TextView
     private lateinit var cover: ImageView
     private lateinit var npTitle: TextView
@@ -498,18 +497,6 @@ class MainActivity : Activity() {
         }
         root.addView(stats.first, ui.mw(12, 0))
 
-        val motion = navCard("Motion Artwork")
-        motionSub = motion.second
-        motionSub.text = if (MotionArtworkSettings.isEnabled(this)) {
-            "On · cinematic movement enabled"
-        } else {
-            "Off · static album artwork"
-        }
-        motion.first.setOnClickListener {
-            openScreen(MotionArtworkScreen(this) { showHome() })
-        }
-        root.addView(motion.first, ui.mw(12, 0))
-
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
@@ -643,12 +630,6 @@ class MainActivity : Activity() {
             if (!tc.dynamic) "Off · original theme"
             else if (tc.locked) "Locked"
             else "On · follows the album art"
-
-        motionSub.text = if (MotionArtworkSettings.isEnabled(this)) {
-            "On · cinematic movement enabled"
-        } else {
-            "Off · static album artwork"
-        }
 
         binder.reapply()
     }
