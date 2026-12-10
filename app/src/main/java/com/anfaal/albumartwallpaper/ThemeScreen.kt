@@ -79,7 +79,7 @@ class ThemeScreen(
             ui.dp(20), ui.dp(28)
         )
 
-        val back = ui.label("‹  Back", 16f, Role.ACCENT, true)
+        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f }
         back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
