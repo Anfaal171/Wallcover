@@ -184,6 +184,7 @@ class ListeningStatsScreen(
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
         }
+        ui.pageBg(root)
         val back = ui.label("‹  Back", 16f, Role.ACCENT, true).apply {
             setPadding(0, ui.dp(4), ui.dp(16), ui.dp(12))
             setOnClickListener { stop(); onClose() }
