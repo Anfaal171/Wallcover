@@ -309,6 +309,7 @@ private class TrendBars(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (values.isEmpty()) return
+        val hasActivity = values.any { it.second > 0L }
         val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
         val slot = width.toFloat() / values.size
         val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
@@ -322,6 +323,12 @@ private class TrendBars(
             canvas.drawLine(0f, y, width.toFloat(), y, paint)
         }
         paint.style = Paint.Style.FILL
+        if (!hasActivity) {
+            paint.color = labelColor
+            paint.textSize = 11f * resources.displayMetrics.scaledDensity
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText("NO LISTENING ACTIVITY YET", width / 2f, (chartTop + base) / 2f, paint)
+        }
         values.forEachIndexed { index, item ->
             val left = index * slot + (slot - barWidth) / 2f
             val barHeight = (base - chartTop) * (item.second / max)
