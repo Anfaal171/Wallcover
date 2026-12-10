@@ -86,9 +86,9 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
-        val radius = dp(radiusDp.coerceAtMost(12)).toFloat()
+        val radius = dp(radiusDp.coerceAtMost(7)).toFloat()
         val shadow = GradientDrawable().apply {
-            setColor(if (palette.dark) 0xFF071D31.toInt() else 0xFF39739A.toInt())
+            setColor(if (palette.dark) 0xFF071D31.toInt() else 0xFF24577D.toInt())
             cornerRadius = radius
         }
         // Card surfaces must be opaque. Dynamic album palettes intentionally
@@ -105,7 +105,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
             setStroke(dp(2), outline)
         }
         return LayerDrawable(arrayOf(shadow, panel)).apply {
-            setLayerInset(1, 0, 0, 0, dp(if (strong) 6 else 4))
+            setLayerInset(1, 0, 0, 0, dp(if (strong) 8 else 6))
         }
     }
 
