@@ -490,13 +490,6 @@ class MainActivity : Activity() {
         }
         root.addView(theme.first, ui.mw(12, 0))
 
-        val stats = navCard("Listening Statistics")
-        stats.second.text = "Your most played artists, albums and history"
-        stats.first.setOnClickListener {
-            openScreen(ListeningStatsScreen(this) { showHome() })
-        }
-        root.addView(stats.first, ui.mw(12, 0))
-
         val wrapped = navCard("Music Wrapped")
         wrapped.second.text = "Your listening reports, top music and trends"
         wrapped.first.setOnClickListener {
