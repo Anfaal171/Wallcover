@@ -213,6 +213,27 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun featureCard(title: String, subtitle: String, marker: String, action: () -> Unit): View {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+            isClickable = false
+        }
+        val mark = ui.label(marker, 18f, Role.ACCENT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(30)))
+        content.addView(ui.label(title, 14f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(0, ui.dp(8), 0, ui.dp(3))
+        })
+        content.addView(ui.label(subtitle, 11f, Role.DIM).apply { maxLines = 2 })
+        return ui.glassSurface(blurTarget, content, 18, true).apply {
+            setOnClickListener { action() }
+        }
+    }
+
     private fun setupBackdrop() {
         // Clean background with no oversized decorative blobs.
         // Glass cards will blur this underlying page surface.
@@ -491,20 +512,25 @@ class MainActivity : Activity() {
         }
         root.addView(theme.first, ui.mw(12, 0))
 
-        val wrapped = navCard("MUSIC WRAPPED")
-        wrapped.second.text = "Your listening reports, top music and trends"
-        wrapped.first.setOnClickListener {
+        val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
+        }
+        root.addView(libraryHeading, ui.mw())
+        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        libraryRow.addView(featureCard("MUSIC WRAPPED", "Your listening, artists and trends", "01") {
             openScreen(MusicWrappedScreen(this) { showHome() })
-        }
-        root.addView(wrapped.first, ui.mw(12, 0))
-
-        val vault = navCard("WALLPAPER VAULT")
-        vault.second.text = "Save, organise and restore your favourite album artwork"
-        vault.first.setOnClickListener {
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { rightMargin = ui.dp(6) })
+        libraryRow.addView(featureCard("WALLPAPER VAULT", "Your saved album artwork", "02") {
             openScreen(WallpaperVaultScreen(this) { showHome() })
-        }
-        root.addView(vault.first, ui.mw(12, 0))
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
+        root.addView(libraryRow, ui.mw(0, 4))
 
+        val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
+        }
+        root.addView(settingsHeading, ui.mw())
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
