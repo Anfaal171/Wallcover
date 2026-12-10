@@ -16,6 +16,7 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -143,6 +144,65 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         hint.setPadding(0, ui.dp(10), 0, 0)
         card.addView(hint)
         root.addView(card, ui.mw(0, 18))
+
+        val controls = LinearLayout(act)
+        controls.orientation = LinearLayout.VERTICAL
+        controls.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
+        ui.glassBg(controls, 24)
+        controls.addView(ui.label("Text position", 16f, Role.TEXT, true))
+
+        val positions = listOf("auto" to "Auto", "top" to "Top", "upper" to "Upper", "center" to "Center", "lower" to "Lower", "bottom" to "Bottom")
+        val posRow = LinearLayout(act)
+        posRow.orientation = LinearLayout.HORIZONTAL
+        posRow.gravity = Gravity.CENTER
+        val posViews = ArrayList<TextView>()
+        fun refreshPositions() {
+            positions.forEachIndexed { i, item ->
+                posViews.getOrNull(i)?.alpha = if (draft.pos == item.first) 1f else 0.58f
+            }
+        }
+        positions.forEach { item ->
+            val option = chip(item.second)
+            option.textSize = 11f
+            option.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8))
+            option.setOnClickListener {
+                draft = draft.copy(pos = item.first)
+                refreshPositions()
+                renderPreview()
+            }
+            posViews.add(option)
+            posRow.addView(option, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        }
+        controls.addView(posRow, ui.mw(0, 12))
+        refreshPositions()
+
+        fun addSlider(title: String, initial: Int, maxValue: Int, suffix: String, update: (Int) -> Unit) {
+            val valueLabel = ui.label("$title  $initial$suffix", 14f, Role.TEXT, true)
+            controls.addView(valueLabel)
+            val seek = SeekBar(act)
+            seek.max = maxValue
+            seek.progress = initial.coerceIn(0, maxValue)
+            binder.bind { palette ->
+                seek.progressTintList = ColorStateList.valueOf(palette.accent)
+                seek.thumbTintList = ColorStateList.valueOf(palette.accent)
+            }
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    valueLabel.text = "$title  $value$suffix"
+                    if (fromUser) {
+                        update(value)
+                        handler.removeCallbacks(previewJob)
+                        handler.postDelayed(previewJob, 100)
+                    }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) { renderPreview() }
+            })
+            controls.addView(seek, ui.mw(0, 8))
+        }
+        addSlider("Text size", draft.size, 150, "%") { draft = draft.copy(size = it.coerceAtLeast(50)) }
+        addSlider("Transparency", draft.opacity, 100, "%") { draft = draft.copy(opacity = it) }
+        root.addView(controls, ui.mw(0, 18))
 
         val apply = ui.label("Apply to wallpaper", 17f, Role.ON_ACCENT, true)
         apply.gravity = Gravity.CENTER
