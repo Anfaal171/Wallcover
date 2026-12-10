@@ -7,7 +7,8 @@
         android:required="false" />
 
     <application
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/coverwall_launcher"
+        android:roundIcon="@drawable/coverwall_launcher"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
