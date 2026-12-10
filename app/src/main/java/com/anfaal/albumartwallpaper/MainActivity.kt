@@ -462,6 +462,20 @@ class MainActivity : Activity() {
             ui.mw(24, 14)
         )
 
+        val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
+        }
+        root.addView(libraryHeading, ui.mw())
+        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        libraryRow.addView(featureCard("MUSIC WRAPPED", "Your listening, artists and trends", "01") {
+            openScreen(MusicWrappedScreen(this) { showHome() })
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { rightMargin = ui.dp(6) })
+        libraryRow.addView(featureCard("WALLPAPER VAULT", "Your saved album artwork", "02") {
+            openScreen(WallpaperVaultScreen(this) { showHome() })
+        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
+        root.addView(libraryRow, ui.mw(0, 4))
+
         val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
@@ -481,20 +495,6 @@ class MainActivity : Activity() {
             openScreen(ThemeScreen(this) { showHome() })
         }
         root.addView(theme.first, ui.mw(12, 0))
-
-        val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
-        }
-        root.addView(libraryHeading, ui.mw())
-        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        libraryRow.addView(featureCard("MUSIC WRAPPED", "Your listening, artists and trends", "01") {
-            openScreen(MusicWrappedScreen(this) { showHome() })
-        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { rightMargin = ui.dp(6) })
-        libraryRow.addView(featureCard("WALLPAPER VAULT", "Your saved album artwork", "02") {
-            openScreen(WallpaperVaultScreen(this) { showHome() })
-        }, LinearLayout.LayoutParams(0, ui.dp(126), 1f).apply { leftMargin = ui.dp(6) })
-        root.addView(libraryRow, ui.mw(0, 4))
 
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
