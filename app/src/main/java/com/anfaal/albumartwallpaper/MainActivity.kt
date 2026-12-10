@@ -150,35 +150,45 @@ class MainActivity : Activity() {
         done: () -> Boolean,
         action: () -> Unit
     ): View {
-        val c = LinearLayout(this)
-        c.orientation = LinearLayout.VERTICAL
-        c.setPadding(
-            ui.dp(14), ui.dp(14),
-            ui.dp(14), ui.dp(14)
-        )
-        c.minimumHeight = ui.dp(132)
-        c.isClickable = true
-        c.setOnClickListener { action() }
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(12))
+            isClickable = true
+            setOnClickListener { action() }
+        }
 
-        val ic = ui.label(icon, 18f, Role.TEXT)
-        ic.gravity = Gravity.CENTER
+        val ic = ui.label(icon, 20f, Role.TEXT).apply {
+            gravity = Gravity.CENTER
+        }
         ui.circleBg(ic) { it.chipFill }
-        c.addView(
-            ic,
-            LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
-        )
+        c.addView(ic, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)))
 
-        val t = ui.label(title, 15f, Role.TEXT, true)
-        t.setPadding(0, ui.dp(12), 0, 0)
+        val t = ui.label(title, 15f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(10), 0, ui.dp(3))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
         c.addView(t)
-        c.addView(ui.label(sub, 12f, Role.DIM))
 
-        val chip = ui.label("", 12f, Role.TEXT, true)
-        chip.gravity = Gravity.CENTER
-        chip.setPadding(
-            ui.dp(12), ui.dp(5),
-            ui.dp(12), ui.dp(5)
-        )
+        val description = ui.label(sub, 12f, Role.DIM).apply {
+            maxLines = 2
+            minLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        c.addView(description)
+
+        c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        val chip = ui.label("CHECKING", 10f, Role.TEXT, true).apply {
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create(
+                "monospace",
+                android.graphics.Typeface.BOLD
+            )
+            setPadding(ui.dp(9), ui.dp(6), ui.dp(9), ui.dp(6))
+            maxLines = 1
+        }
 
         val tile = Tile(chip, done)
         tiles.add(tile)
@@ -187,15 +197,16 @@ class MainActivity : Activity() {
             chip.setTextColor(if (tile.isDone) p.onAccent else p.text)
             chip.background = ui.rounded(
                 if (tile.isDone) p.accent else p.chipFill,
-                14
+                10
             )
         }
 
-        val cp = LinearLayout.LayoutParams(ui.WRAP, ui.WRAP)
-        cp.topMargin = ui.dp(12)
-        c.addView(chip, cp)
+        c.addView(
+            chip,
+            LinearLayout.LayoutParams(ui.WRAP, ui.dp(28))
+        )
 
-        return ui.glassSurface(blurTarget, c, 24)
+        return ui.glassSurface(blurTarget, c, 18, true)
     }
 
     private fun gridLp(): LinearLayout.LayoutParams {
@@ -501,7 +512,7 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
 
         head.addView(
-            ui.label("GETTING STARTED", 16f, Role.TEXT, true),
+            ui.label("SETUP CHECKLIST", 16f, Role.TEXT, true),
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -509,6 +520,14 @@ class MainActivity : Activity() {
         head.addView(setupCount)
         head.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8))
         root.addView(head, ui.mw())
+
+        val setupIntro = ui.label(
+            "A few quick steps to get Coverwall working properly.",
+            12f,
+            Role.DIM
+        )
+        setupIntro.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8))
+        root.addView(setupIntro)
 
         val row1 = LinearLayout(this)
         row1.orientation = LinearLayout.HORIZONTAL
@@ -671,10 +690,11 @@ class MainActivity : Activity() {
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
+            t.chip.text = if (t.isDone) "READY ✓" else "TAP TO SET UP"
             if (t.isDone) ready++
         }
 
-        setupCount.text = "$ready of ${tiles.size} ready"
+        setupCount.text = "$ready / ${tiles.size} COMPLETE"
 
         val c = TypoSettings.load(this)
         typoSub.text =
