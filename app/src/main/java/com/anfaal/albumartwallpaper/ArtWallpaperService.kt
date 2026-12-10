@@ -126,7 +126,7 @@ class ArtWallpaperService : WallpaperService() {
                 }
                 syncMotionSensor()
                 drawFrame(1f)
-                if (motionEnabled || edgeGlowActive) {
+                if ((motionEnabled && ArtState.now.art != null) || edgeGlowActive) {
                     ui.removeCallbacks(tick)
                     ui.post(tick)
                 }
@@ -169,7 +169,7 @@ class ArtWallpaperService : WallpaperService() {
                 next = null
                 ui.removeCallbacks(tick)
                 drawFrame(1f)
-                if (visible && motionEnabled) ui.post(tick)
+                if (visible && motionEnabled && ArtState.now.art != null) ui.post(tick)
                 return
             }
             val n = next
@@ -224,13 +224,13 @@ class ArtWallpaperService : WallpaperService() {
                 edgeGlowActive = false
             }
 
-            if (next != null || edgeGlowActive || motionEnabled) {
+            if (next != null || edgeGlowActive || (motionEnabled && ArtState.now.art != null)) {
                 ui.postDelayed(tick, 16)
             }
         }
 
         private fun syncMotionSensor() {
-            if (!visible || !motionEnabled || motionSensor == null) {
+            if (!visible || !motionEnabled || ArtState.now.art == null || motionSensor == null) {
                 sensorManager.unregisterListener(this)
                 return
             }
