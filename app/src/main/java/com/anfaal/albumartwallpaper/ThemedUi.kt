@@ -82,20 +82,27 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     }
 
     private fun glassDrawable(
-        fill: Int,
-        stroke: Int,
+        palette: AppPalette,
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
         val radius = dp(radiusDp.coerceAtMost(12)).toFloat()
         val shadow = GradientDrawable().apply {
-            setColor(0xFF39739A.toInt())
+            setColor(if (palette.dark) 0xFF071D31.toInt() else 0xFF39739A.toInt())
             cornerRadius = radius
         }
+        // Card surfaces must be opaque. Dynamic album palettes intentionally
+        // store translucent glass colours, which cannot be used as solid fills.
+        val panelColor = if (palette.dark) {
+            mixArgb(palette.bgTop, 0xFF172B40.toInt(), 0.38f) or (0xFF shl 24)
+        } else {
+            mixArgb(palette.bgTop, 0xFFFFFFFF.toInt(), 0.58f) or (0xFF shl 24)
+        }
+        val outline = if (palette.dark) 0xFFB9D8F0.toInt() else 0xFF24577D.toInt()
         val panel = GradientDrawable().apply {
-            setColor(fill)
+            setColor(panelColor)
             cornerRadius = radius
-            setStroke(dp(2), stroke)
+            setStroke(dp(2), outline)
         }
         return LayerDrawable(arrayOf(shadow, panel)).apply {
             setLayerInset(1, 0, 0, 0, dp(if (strong) 6 else 4))
@@ -123,8 +130,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         binder.bind { p ->
             blur.background = glassDrawable(
-                p.glassFill,
-                p.glassStroke,
+                p,
                 radiusDp,
                 strong
             )
@@ -146,8 +152,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
         binder.bind { p ->
             v.background = glassDrawable(
-                p.glassFill,
-                p.glassStroke,
+                p,
                 radiusDp,
                 strong
             )
