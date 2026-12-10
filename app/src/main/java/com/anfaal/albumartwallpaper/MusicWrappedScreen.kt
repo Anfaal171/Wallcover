@@ -138,7 +138,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             gravity = Gravity.CENTER
             setOnClickListener { stop(); onClose() }
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
-        top.addView(ui.label("YOUR MUSIC", 11f, Role.DIM, true).apply { letterSpacing = 0.16f })
+        top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
         root.addView(top)
         root.addView(ui.label("THE LISTENING\nARCADE", 30f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
