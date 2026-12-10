@@ -497,6 +497,13 @@ class MainActivity : Activity() {
         }
         root.addView(stats.first, ui.mw(12, 0))
 
+        val wrapped = navCard("Music Wrapped")
+        wrapped.second.text = "Your listening reports, top music and trends"
+        wrapped.first.setOnClickListener {
+            openScreen(MusicWrappedScreen(this) { showHome() })
+        }
+        root.addView(wrapped.first, ui.mw(12, 0))
+
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
