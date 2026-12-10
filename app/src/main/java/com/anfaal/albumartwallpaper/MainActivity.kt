@@ -490,6 +490,13 @@ class MainActivity : Activity() {
         }
         root.addView(theme.first, ui.mw(12, 0))
 
+        val stats = navCard("Listening Statistics")
+        stats.second.text = "Your most played artists, albums and history"
+        stats.first.setOnClickListener {
+            openScreen(ListeningStatsScreen(this) { showHome() })
+        }
+        root.addView(stats.first, ui.mw(12, 0))
+
         val open = LinearLayout(this)
         open.orientation = LinearLayout.HORIZONTAL
         open.gravity = Gravity.CENTER_VERTICAL
