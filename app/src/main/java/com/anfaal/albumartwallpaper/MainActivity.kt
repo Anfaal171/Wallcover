@@ -520,7 +520,7 @@ class MainActivity : Activity() {
         root.addView(head, ui.mw())
 
         val setupIntro = ui.label(
-            "Complete these four steps once. Coverwall will handle the music and artwork from there.",
+            "Set these up once to keep your live wallpaper working reliably.",
             12f,
             Role.DIM
         )
@@ -534,7 +534,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🔔",
                 "Notifications",
-                "See what's playing",
+                "Let Coverwall detect Spotify playback",
                 { notifOn() }
             ) {
                 startActivity(
@@ -548,7 +548,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🔋",
                 "Battery",
-                "Stay awake in background",
+                "Keep playback detection running",
                 {
                     (getSystemService(Context.POWER_SERVICE) as PowerManager)
                         .isIgnoringBatteryOptimizations(packageName)
@@ -573,7 +573,7 @@ class MainActivity : Activity() {
             setupCard(
                 "🖼️",
                 "Default image",
-                "Shown when music stops",
+                "Choose the artwork shown between songs",
                 { File(filesDir, "default.jpg").exists() }
             ) {
                 pickImage()
@@ -585,7 +585,7 @@ class MainActivity : Activity() {
             setupCard(
                 "✨",
                 "Live wallpaper",
-                "Home + lock screen",
+                "Apply Coverwall to both screens",
                 {
                     WallpaperManager.getInstance(this)
                         .wallpaperInfo?.packageName == packageName
@@ -614,8 +614,7 @@ class MainActivity : Activity() {
         root.addView(row2, ui.mw())
 
         val tip = ui.label(
-            "Tip: in the live wallpaper step, choose Home and lock screens. " +
-                "Pause your music for a few seconds and your default image fades back.",
+            "LIVE WALLPAPER TIP\nChoose both Home and Lock screen when Android asks. Your default artwork returns when playback stops.",
             12f,
             Role.DIM
         )
@@ -692,7 +691,7 @@ class MainActivity : Activity() {
             if (t.isDone) ready++
         }
 
-        setupCount.text = "$ready OF ${tiles.size} READY"
+        setupCount.text = "$ready/${tiles.size} COMPLETE"
 
         val c = TypoSettings.load(this)
         typoSub.text =
