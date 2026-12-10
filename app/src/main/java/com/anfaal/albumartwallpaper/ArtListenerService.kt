@@ -121,7 +121,8 @@ class ArtListenerService : NotificationListenerService() {
                     pausedTitle,
                     pausedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
                     pausedMetadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
-                    false
+                    false,
+                    pausedMetadata.getString(MediaMetadata.METADATA_KEY_GENRE) ?: ""
                 )
             } else {
                 ListeningTracker.stop()
@@ -150,7 +151,10 @@ class ArtListenerService : NotificationListenerService() {
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val isActuallyPlaying =
             playing.playbackState?.state == PlaybackState.STATE_PLAYING
-        ListeningTracker.update(this, title, artist, album, isActuallyPlaying)
+        ListeningTracker.update(
+            this, title, artist, album, isActuallyPlaying,
+            metadata.getString(MediaMetadata.METADATA_KEY_GENRE) ?: ""
+        )
         if (isActuallyPlaying) scheduleStatsTick()
         else {
             statsTick?.let { main.removeCallbacks(it) }
@@ -196,7 +200,8 @@ class ArtListenerService : NotificationListenerService() {
                     title,
                     metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
                     metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
-                    true
+                    true,
+                    metadata.getString(MediaMetadata.METADATA_KEY_GENRE) ?: ""
                 )
                 main.postDelayed(this, 5000)
             }
