@@ -295,8 +295,16 @@ private class TrendBars(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var accent = android.graphics.Color.DKGRAY
     private var muted = android.graphics.Color.GRAY
+    private var labelColor = android.graphics.Color.GRAY
     private val radius = ui.dp(5).toFloat()
-    init { binder.bind { p -> accent = p.accent; muted = p.glassStroke; invalidate() } }
+    init {
+        binder.bind {
+            accent = it.accent
+            muted = it.glassStroke
+            labelColor = it.textDim
+            invalidate()
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -306,6 +314,14 @@ private class TrendBars(
         val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
         val base = height * 0.68f
         val chartTop = height * 0.08f
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = ui.dp(1).toFloat()
+        paint.color = muted
+        for (line in 0..3) {
+            val y = chartTop + (base - chartTop) * line / 3f
+            canvas.drawLine(0f, y, width.toFloat(), y, paint)
+        }
+        paint.style = Paint.Style.FILL
         values.forEachIndexed { index, item ->
             val left = index * slot + (slot - barWidth) / 2f
             val barHeight = (base - chartTop) * (item.second / max)
@@ -319,7 +335,7 @@ private class TrendBars(
                 else -> true
             }
             if (showLabel) {
-                paint.color = android.graphics.Color.GRAY
+                paint.color = labelColor
                 paint.textSize = 9f * resources.displayMetrics.scaledDensity
                 paint.textAlign = Paint.Align.CENTER
                 canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
