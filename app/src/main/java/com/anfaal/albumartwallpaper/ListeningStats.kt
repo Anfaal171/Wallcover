@@ -71,6 +71,15 @@ class ListeningDatabase(context: Context) :
     }
 
     @Synchronized
+    fun updateGenre(id: Long, genre: String) {
+        if (genre.isBlank()) return
+        writableDatabase.execSQL(
+            "UPDATE sessions SET genre=? WHERE id=? AND (genre='' OR genre IS NULL)",
+            arrayOf(genre.trim(), id)
+        )
+    }
+
+    @Synchronized
     fun summary(): ListeningSummary {
         val db = readableDatabase
         var plays = 0
@@ -130,10 +139,16 @@ object ListeningTracker {
             title = newTitle
             artist = newArtist
             album = newAlbum
-            genre = newGenre
+            genre = newGenre.trim()
             startedAt = System.currentTimeMillis()
             accumulated = 0L
             rowId = -1L
+        } else if (genre.isBlank() && newGenre.isNotBlank()) {
+            genre = newGenre.trim()
+            if (rowId >= 0) {
+                val db = database ?: ListeningDatabase(context.applicationContext).also { database = it }
+                db.updateGenre(rowId, genre)
+            }
         }
         if (playing) {
             if (segmentStartedAt == 0L) segmentStartedAt = System.currentTimeMillis()
