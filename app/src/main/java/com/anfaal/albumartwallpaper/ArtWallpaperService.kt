@@ -46,6 +46,7 @@ object ArtState {
         edgeGlow: Boolean = false
     ) {
         now = Now(b, title, artist, album, edgeGlow)
+        WallpaperVault.onArtworkChanged(b, title, artist, album)
         refresh()
     }
 
