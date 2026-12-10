@@ -13,7 +13,6 @@ import android.graphics.PathMeasure
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.os.Handler
-import android.hardware.Sensor
 import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
@@ -64,9 +63,6 @@ class ArtWallpaperService : WallpaperService() {
         private val ui = Handler(Looper.getMainLooper())
         private val io = Executors.newSingleThreadExecutor()
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        private var motionEnabled = false
-        private var motionColors = intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
-        private val motionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -118,12 +114,7 @@ class ArtWallpaperService : WallpaperService() {
                     next = null
                 }
                 drawFrame(1f)
-                if ((motionEnabled && ArtState.now.art != null) || edgeGlowActive) {
-                    ui.removeCallbacks(tick)
-                    ui.post(tick)
-                }
             } else {
-                sensorManager.unregisterListener(this)
                 ui.removeCallbacks(tick)
             }
         }
@@ -138,8 +129,6 @@ class ArtWallpaperService : WallpaperService() {
         private fun prepare(animate: Boolean) {
             if (dead || w == 0 || h == 0) return
             val snap = ArtState.now
-            motionEnabled = MotionArtworkSettings.isEnabled(applicationContext)
-            if (motionEnabled) motionColors = sampleMotionColors(snap.art)
             val cfg = TypoSettings.load(applicationContext)
             val my = ++gen
             val ww = w
@@ -161,7 +150,6 @@ class ArtWallpaperService : WallpaperService() {
                 next = null
                 ui.removeCallbacks(tick)
                 drawFrame(1f)
-                if (visible && motionEnabled && ArtState.now.art != null) ui.post(tick)
                 return
             }
             val n = next
@@ -216,69 +204,8 @@ class ArtWallpaperService : WallpaperService() {
                 edgeGlowActive = false
             }
 
-            if (next != null || edgeGlowActive || (motionEnabled && ArtState.now.art != null)) {
-                ui.postDelayed(tick, 42)
-            }
-        }
-
-        private fun sampleMotionColors(bitmap: Bitmap?): IntArray {
-            if (bitmap == null || bitmap.width == 0 || bitmap.height == 0) {
-                return intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
-            }
-            return try {
-                val points = arrayOf(
-                    0.25f to 0.25f, 0.75f to 0.25f,
-                    0.25f to 0.75f, 0.75f to 0.75f,
-                    0.5f to 0.5f
-                )
-                points.map { (px, py) ->
-                    val color = bitmap.getPixel(
-                        (bitmap.width * px).toInt().coerceIn(0, bitmap.width - 1),
-                        (bitmap.height * py).toInt().coerceIn(0, bitmap.height - 1)
-                    )
-                    val hsv = FloatArray(3)
-                    Color.colorToHSV(color, hsv)
-                    hsv[1] = (hsv[1] * 1.45f).coerceIn(0.48f, 1f)
-                    hsv[2] = (hsv[2] * 1.12f).coerceIn(0.55f, 1f)
-                    Color.HSVToColor(hsv)
-                }.toIntArray()
-            } catch (_: Exception) {
-                intArrayOf(0xFF8B7CFF.toInt(), 0xFF4DD0E1.toInt(), 0xFFFF8A65.toInt())
-            }
-        }
-
-        private fun drawMotionArtwork(canvas: Canvas) {
-            if (!motionEnabled || ArtState.now.art == null || w <= 0 || h <= 0) return
-            val time = SystemClock.uptimeMillis() / 1000f
-            val colors = motionColors
-
-            // A restrained ambient tint, drawn once per frame.
-            val color = colors[0]
-            motionPaint.style = Paint.Style.FILL
-            motionPaint.shader = android.graphics.RadialGradient(
-                w * 0.5f, h * 0.52f, minOf(w, h) * 0.42f,
-                intArrayOf((0x22 shl 24) or (color and 0x00FFFFFF), 0x00000000),
-                null,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), motionPaint)
-            motionPaint.shader = null
-
-            // Ten slow-moving particles. Fewer layers reduce work on each frame.
-            for (i in 0 until 10) {
-                val seed = i * 37.17f
-                val xBase = ((i * 0.6180339f) % 1f) * w
-                val yBase = ((i * 0.381966f) % 1f) * h
-                val x = (xBase + kotlin.math.sin(time * 0.16f + seed) * 10f + w) % w
-                val y = (yBase + kotlin.math.cos(time * 0.19f + seed) * 14f + h) % h
-                val pulse = 0.5f + 0.5f * kotlin.math.sin(time * 0.45f + seed)
-                val radius = 2f + pulse * 1.2f
-                val rgb = colors[i % colors.size] and 0x00FFFFFF
-
-                motionPaint.color = ((45 + pulse * 35).toInt() shl 24) or rgb
-                canvas.drawCircle(x, y, radius * 2.2f, motionPaint)
-                motionPaint.color = ((115 + pulse * 70).toInt() shl 24) or rgb
-                canvas.drawCircle(x, y, radius, motionPaint)
+            if (next != null || edgeGlowActive) {
+                ui.postDelayed(tick, 16)
             }
         }
 
@@ -383,7 +310,6 @@ class ArtWallpaperService : WallpaperService() {
             if (canvas == null) return
             try {
                 val base = shown
-                canvas.save()
                 if (base != null) canvas.drawBitmap(base, 0f, 0f, null) else canvas.drawColor(Color.BLACK)
                 val n = next
                 if (n != null) {
@@ -391,8 +317,6 @@ class ArtWallpaperService : WallpaperService() {
                     canvas.drawBitmap(n, 0f, 0f, paint)
                     paint.alpha = 255
                 }
-                canvas.restore()
-                drawMotionArtwork(canvas)
                 drawEdgeGlow(canvas)
             } finally {
                 try {
