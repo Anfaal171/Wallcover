@@ -271,7 +271,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             val buttons = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             fun action(label: String, callback: () -> Unit) {
                 buttons.addView(ui.label(label, 11f, Role.ACCENT, true).apply {
-                    singleLine = true
+                    isSingleLine = true
                     gravity = Gravity.CENTER
                     setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
                     setOnClickListener { callback() }
