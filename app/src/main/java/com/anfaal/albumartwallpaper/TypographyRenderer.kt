@@ -216,8 +216,9 @@ object TypographyRenderer {
 
         // title
         tp.color = withA(colors.title, cfg.opacity.coerceIn(0, 100) / 100f)
-        if (colors.shadow) {
-            tp.setShadowLayer(0.008f * w, 0f, 0.004f * w, colors.shadowColor)
+        val opacity = cfg.opacity.coerceIn(0, 100) / 100f
+        if (colors.shadow && opacity > 0f) {
+            tp.setShadowLayer(0.008f * w, 0f, 0.004f * w, withA(colors.shadowColor, opacity))
         } else {
             tp.clearShadowLayer()
         }
@@ -237,8 +238,8 @@ object TypographyRenderer {
         // artist
         if (artistL != null) {
             ap.color = withA(colors.artist, d.artistAlpha * cfg.opacity.coerceIn(0, 100) / 100f)
-            if (colors.shadow) {
-                ap.setShadowLayer(0.006f * w, 0f, 0.003f * w, colors.shadowColor)
+            if (colors.shadow && opacity > 0f) {
+                ap.setShadowLayer(0.006f * w, 0f, 0.003f * w, withA(colors.shadowColor, opacity))
             } else {
                 ap.clearShadowLayer()
             }
