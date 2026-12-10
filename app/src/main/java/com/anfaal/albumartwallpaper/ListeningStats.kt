@@ -174,94 +174,162 @@ class ListeningStatsScreen(
 ) : SubScreen {
     private val binder = ThemeBinder()
     private val ui = ThemedUi(act, binder)
-
     override fun attach() = binder.attach()
     override fun detach() = binder.detach()
     override fun stop() = binder.detach()
 
     override fun view(): View {
+        val data = ListeningDatabase(act).summary()
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
+            setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(32))
         }
         ui.pageBg(root)
-        val back = ui.label("‹  Back", 16f, Role.ACCENT, true).apply {
-            setPadding(0, ui.dp(4), ui.dp(16), ui.dp(12))
+
+        val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ui.label("‹", 28f, Role.ACCENT, true).apply {
+            gravity = Gravity.CENTER
             setOnClickListener { stop(); onClose() }
-        }
-        root.addView(back)
-        root.addView(ui.label("Listening Statistics", 28f, Role.TEXT, true))
-        root.addView(ui.label("Your Spotify listening history on this device.", 14f, Role.DIM).apply {
-            setPadding(0, ui.dp(4), 0, ui.dp(18))
+        }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
+        top.addView(ui.label("YOUR MUSIC", 11f, Role.DIM, true).apply { letterSpacing = 0.16f })
+        root.addView(top)
+        root.addView(ui.label("Listening\nStatistics", 34f, Role.TEXT, true).apply {
+            setPadding(0, ui.dp(16), 0, ui.dp(6)); letterSpacing = -0.025f
+        })
+        root.addView(ui.label("A snapshot of what you've been playing.", 14f, Role.DIM).apply {
+            setPadding(0, 0, 0, ui.dp(22))
         })
 
-        val summary = ListeningDatabase(act).summary()
-        val stats = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val hero = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(18))
+            ui.glassBg(this, 24, true)
         }
-        stats.addView(metric("Plays", summary.totalPlays.toString()), LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        stats.addView(metric("Listening time", formatDuration(summary.totalMs)), LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        root.addView(stats)
+        hero.addView(ui.label("YOUR LISTENING AT A GLANCE", 10f, Role.ACCENT, true).apply { letterSpacing = 0.12f })
+        val metrics = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(16), 0, 0) }
+        metrics.addView(metric("TOTAL PLAYS", data.totalPlays.toString(), "♫"), LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        metrics.addView(View(act), LinearLayout.LayoutParams(ui.dp(10), 1))
+        metrics.addView(metric("LISTENING TIME", formatDuration(data.totalMs), "◷"), LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        hero.addView(metrics)
+        root.addView(hero)
 
-        section(root, "Most played artists", summary.artists.map { it.first to "${it.second} plays" })
-        section(root, "Most played albums", summary.albums.map { it.first to "${it.second} plays" })
-        section(
-            root,
-            "Listening timeline",
-            summary.timeline.map {
-                val date = java.text.DateFormat.getDateTimeInstance(
-                    java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
-                ).format(java.util.Date(it.startedAt))
-                "${it.title} · ${it.artist}" to "$date · ${formatDuration(it.durationMs)}"
-            }
-        )
+        if (data.totalPlays == 0) root.addView(ui.label(
+            "Your listening story starts here. Play a Spotify track for at least 30 seconds and your stats will appear.",
+            14f, Role.DIM
+        ).apply { setPadding(ui.dp(4), ui.dp(26), ui.dp(4), ui.dp(24)) })
 
-        if (summary.totalPlays == 0) {
-            root.addView(ui.label("No listening data yet. Play a Spotify track for at least 30 seconds and it will appear here.", 14f, Role.DIM).apply {
-                setPadding(0, ui.dp(20), 0, 0)
-            })
-        }
+        rankedSection(root, "Top artists", "RANKED BY PLAYS", data.artists)
+        rankedSection(root, "Top albums", "YOUR MOST-PLAYED ALBUMS", data.albums)
+        timelineSection(root, data.timeline)
 
         val scroll = ScrollView(act).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isFillViewport = true
+            clipToPadding = false
             addView(root)
         }
         binder.attach()
         return scroll
     }
 
-    private fun metric(label: String, value: String): View {
+    private fun metric(label: String, value: String, symbol: String): View {
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
-            ui.glassBg(this, 20)
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(12), ui.dp(14))
+            ui.glassBg(this, 18)
         }
-        box.addView(ui.label(label, 12f, Role.DIM))
-        box.addView(ui.label(value, 22f, Role.TEXT, true))
+        box.addView(ui.label(symbol, 20f, Role.ACCENT, true))
+        box.addView(ui.label(value, 27f, Role.TEXT, true).apply { setPadding(0, ui.dp(5), 0, ui.dp(3)) })
+        box.addView(ui.label(label, 9f, Role.DIM, true).apply { letterSpacing = 0.08f })
         return box
     }
 
-    private fun section(root: LinearLayout, title: String, rows: List<Pair<String, String>>) {
-        root.addView(ui.label(title, 18f, Role.TEXT, true).apply {
-            setPadding(0, ui.dp(22), 0, ui.dp(10))
-        })
+    private fun sectionHeader(root: LinearLayout, title: String, eyebrow: String) {
+        val h = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, ui.dp(28), 0, ui.dp(12))
+        }
+        h.addView(ui.label(eyebrow, 9f, Role.ACCENT, true).apply { letterSpacing = 0.13f })
+        h.addView(ui.label(title, 21f, Role.TEXT, true).apply { setPadding(0, ui.dp(3), 0, 0) })
+        root.addView(h)
+    }
+
+    private fun rankedSection(root: LinearLayout, title: String, eyebrow: String, rows: List<Pair<String, Int>>) {
+        sectionHeader(root, title, eyebrow)
         if (rows.isEmpty()) {
-            root.addView(ui.label("Nothing recorded yet", 13f, Role.DIM))
+            root.addView(ui.label("Your top picks will show up here.", 13f, Role.DIM))
             return
         }
-        rows.forEach { (name, detail) ->
-            val item = LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        val maxPlays = rows.maxOf { it.second }.coerceAtLeast(1)
+        rows.forEachIndexed { index, item ->
+            val card = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
                 ui.glassBg(this, 18)
             }
-            item.addView(ui.label(name, 14f, Role.TEXT, true))
-            item.addView(ui.label(detail, 12f, Role.DIM))
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP)
-            lp.bottomMargin = ui.dp(8)
-            root.addView(item, lp)
+            card.addView(ui.label(String.format(Locale.getDefault(), "%02d", index + 1), 13f, Role.ACCENT, true).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(ui.dp(34), ui.dp(38)))
+            val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(10), 0, 0, 0) }
+            details.addView(ui.label(item.first, 14f, Role.TEXT, true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            val track = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; ui.glassBg(this, 8) }
+            val bar = View(act)
+            binder.bind { p ->
+                bar.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = ui.dp(8).toFloat()
+                    setColor(p.accent)
+                }
+            }
+            track.addView(bar, LinearLayout.LayoutParams(0, ui.dp(4), item.second.toFloat() / maxPlays))
+            details.addView(track, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(4)).apply {
+                topMargin = ui.dp(9)
+            })
+            card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+            card.addView(ui.label("${item.second}", 15f, Role.TEXT, true).apply {
+                gravity = Gravity.CENTER; setPadding(ui.dp(10), 0, 0, 0)
+            })
+            root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
+                bottomMargin = ui.dp(9)
+            })
+        }
+    }
+
+    private fun timelineSection(root: LinearLayout, rows: List<ListeningEntry>) {
+        sectionHeader(root, "Recently played", "YOUR LISTENING HISTORY")
+        if (rows.isEmpty()) {
+            root.addView(ui.label("Recent tracks will appear here after you listen.", 13f, Role.DIM))
+            return
+        }
+        rows.forEach { entry ->
+            val card = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+                ui.glassBg(this, 16)
+            }
+            card.addView(ui.label("♫", 18f, Role.ACCENT, true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(ui.dp(34), ui.dp(38)))
+            val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(10), 0, 0, 0) }
+            details.addView(ui.label(entry.title, 14f, Role.TEXT, true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            details.addView(ui.label(entry.artist, 12f, Role.DIM).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, ui.dp(2), 0, 0)
+            })
+            val date = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+            ).format(java.util.Date(entry.startedAt))
+            details.addView(ui.label("$date  ·  ${formatDuration(entry.durationMs)}", 10f, Role.DIM).apply {
+                setPadding(0, ui.dp(5), 0, 0)
+            })
+            card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+            root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
+                bottomMargin = ui.dp(8)
+            })
         }
     }
 
