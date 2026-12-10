@@ -78,7 +78,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             onClose()
         }
         root.addView(back)
-        root.addView(ui.label("NOW PLAYING TYPE", 24f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f })
+        root.addView(ui.label("TYPE STUDIO", 26f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f })
         val sub = ui.label("Song title and artist on your wallpaper. Same look for every song.", 14f, Role.DIM)
         sub.setPadding(0, ui.dp(4), 0, ui.dp(14))
         root.addView(sub)
@@ -89,7 +89,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val ph = pw * dm.heightPixels / dm.widthPixels
         preview = ImageView(act)
         preview.scaleType = ImageView.ScaleType.CENTER_CROP
-        ui.glassBg(preview, 22)
+        ui.glassBg(preview, 8)
         preview.outlineProvider = ViewOutlineProvider.BACKGROUND
         preview.clipToOutline = true
         val pl = LinearLayout.LayoutParams(pw, ph)
@@ -120,7 +120,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val card = LinearLayout(act)
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-        ui.glassBg(card, 24)
+        ui.glassBg(card, 10)
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
