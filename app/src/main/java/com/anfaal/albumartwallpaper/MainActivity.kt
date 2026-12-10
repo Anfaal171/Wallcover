@@ -538,15 +538,22 @@ class MainActivity : Activity() {
             background = ui.rounded(ThemeManager.shown.accent, 6)
         }
         progressTrack.addView(progressFill, FrameLayout.LayoutParams(0, ui.dp(7)))
-        binder.bind { p ->
-            progressTrack.background = ui.rounded(p.chipFill, 6)
-            progressFill.background = ui.rounded(p.accent, 6)
+        fun updateSetupProgress() {
+            if (progressTrack.width <= 0) {
+                progressTrack.post { updateSetupProgress() }
+                return
+            }
             val ready = tiles.count { it.isDone }
             progressFill.layoutParams = FrameLayout.LayoutParams(
-                (resources.displayMetrics.widthPixels - ui.dp(48)) * ready / 4,
+                progressTrack.width * ready / 4,
                 ui.dp(7),
                 Gravity.START
             )
+        }
+        binder.bind { p ->
+            progressTrack.background = ui.rounded(p.chipFill, 6)
+            progressFill.background = ui.rounded(p.accent, 6)
+            updateSetupProgress()
         }
         root.addView(progressTrack, ui.mw(0, 12))
 
@@ -715,6 +722,7 @@ class MainActivity : Activity() {
         }
 
         setupCount.text = "$ready / ${tiles.size} READY"
+        homeView?.post { binder.reapply() }
 
         val c = TypoSettings.load(this)
         typoSub.text =
