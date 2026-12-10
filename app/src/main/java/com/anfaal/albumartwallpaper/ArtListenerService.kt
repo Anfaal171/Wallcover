@@ -29,6 +29,7 @@ class ArtListenerService : NotificationListenerService() {
     private var lastKey = ""
     private var pending: Runnable? = null
     private var stopJob: Runnable? = null
+    private var statsTick: Runnable? = null
     private lateinit var msm: MediaSessionManager
     private lateinit var me: ComponentName
 
@@ -55,6 +56,9 @@ class ArtListenerService : NotificationListenerService() {
             controller.unregisterCallback(callback)
         }
         callbacks.clear()
+        statsTick?.let { main.removeCallbacks(it) }
+        statsTick = null
+        ListeningTracker.stop()
         try {
             requestRebind(ComponentName(this, ArtListenerService::class.java))
         } catch (_: Exception) {
@@ -104,6 +108,24 @@ class ArtListenerService : NotificationListenerService() {
         }
 
         if (playing == null) {
+            statsTick?.let { main.removeCallbacks(it) }
+            statsTick = null
+            val paused = callbacks.keys.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PAUSED
+            }
+            val pausedMetadata = paused?.metadata
+            val pausedTitle = pausedMetadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            if (pausedTitle != null) {
+                ListeningTracker.update(
+                    this,
+                    pausedTitle,
+                    pausedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+                    pausedMetadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
+                    false
+                )
+            } else {
+                ListeningTracker.stop()
+            }
             if (stopJob == null && (ArtState.current != null || lastKey.isNotEmpty())) {
                 val job = Runnable {
                     stopJob = null
@@ -126,6 +148,15 @@ class ArtListenerService : NotificationListenerService() {
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE) ?: return
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        val isActuallyPlaying =
+            playing.playbackState?.state == PlaybackState.STATE_PLAYING
+        ListeningTracker.update(this, title, artist, album, isActuallyPlaying)
+        if (isActuallyPlaying) scheduleStatsTick()
+        else {
+            statsTick?.let { main.removeCallbacks(it) }
+            statsTick = null
+        }
+
         val key = "$title|$artist|$album"
 
         if (key == lastKey) return
@@ -145,6 +176,33 @@ class ArtListenerService : NotificationListenerService() {
         }
         pending = job
         main.postDelayed(job, 200)
+    }
+
+    private fun scheduleStatsTick() {
+        if (statsTick != null) return
+        val tick = object : Runnable {
+            override fun run() {
+                val active = callbacks.keys.firstOrNull {
+                    it.playbackState?.state == PlaybackState.STATE_PLAYING
+                }
+                val metadata = active?.metadata
+                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                if (title.isNullOrBlank()) {
+                    statsTick = null
+                    return
+                }
+                ListeningTracker.update(
+                    this@ArtListenerService,
+                    title,
+                    metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+                    metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
+                    true
+                )
+                main.postDelayed(this, 5000)
+            }
+        }
+        statsTick = tick
+        main.postDelayed(tick, 5000)
     }
 
     private fun push(
