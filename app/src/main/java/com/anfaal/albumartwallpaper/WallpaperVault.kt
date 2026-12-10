@@ -161,7 +161,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         header.addView(ui.label("YOUR COLLECTION", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f })
         root.addView(header)
-        root.addView(ui.label("WALLPAPER\nVAULT", 32f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f;
+        root.addView(ui.label("THE VAULT", 30f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.01f;
             setPadding(0, ui.dp(14), 0, ui.dp(4))
         })
         root.addView(ui.label("Keep your favourite album artwork, ready to restore anytime.", 14f, Role.DIM).apply {
@@ -271,7 +271,9 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             val buttons = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             fun action(label: String, callback: () -> Unit) {
                 buttons.addView(ui.label(label, 11f, Role.ACCENT, true).apply {
-                    setPadding(ui.dp(5), ui.dp(8), ui.dp(8), ui.dp(4))
+                    singleLine = true
+                    gravity = Gravity.CENTER
+                    setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
                     setOnClickListener { callback() }
                 })
             }
@@ -287,7 +289,12 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Delete") { _, _ -> WallpaperVault.delete(act, item); rebuild() }.show()
             }
-            details.addView(buttons)
+            val actionScroll = android.widget.HorizontalScrollView(act).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(buttons)
+            }
+            details.addView(actionScroll, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
             card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(10) })
             card.setOnClickListener { showPreview(item) }
             container.addView(card, ui.mw(0, 10))
