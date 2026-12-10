@@ -153,9 +153,15 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         controls.addView(ui.label("TEXT POSITION", 14f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) })
 
         val positions = listOf("auto" to "Auto", "top" to "Top", "upper" to "Upper", "center" to "Center", "lower" to "Lower", "bottom" to "Bottom")
-        val posRow = LinearLayout(act)
-        posRow.orientation = LinearLayout.HORIZONTAL
-        posRow.gravity = Gravity.CENTER
+        val posScroll = HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val posRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val posViews = ArrayList<TextView>()
         fun refreshPositions() {
             positions.forEachIndexed { i, item ->
@@ -165,16 +171,20 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         positions.forEach { item ->
             val option = chip(item.second)
             option.textSize = 11f
-            option.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8))
+            option.setPadding(ui.dp(5), ui.dp(9), ui.dp(5), ui.dp(9))
+            option.maxLines = 1
             option.setOnClickListener {
                 draft = draft.copy(pos = item.first)
                 refreshPositions()
                 renderPreview()
             }
             posViews.add(option)
-            posRow.addView(option, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+            posRow.addView(option, LinearLayout.LayoutParams(ui.dp(58), ui.WRAP).apply {
+                rightMargin = ui.dp(4)
+            })
         }
-        controls.addView(posRow, ui.mw(0, 12))
+        posScroll.addView(posRow)
+        controls.addView(posScroll, ui.mw(0, 12))
         refreshPositions()
 
         fun addSlider(title: String, initial: Int, maxValue: Int, suffix: String, update: (Int) -> Unit) {
