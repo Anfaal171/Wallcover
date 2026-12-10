@@ -274,7 +274,7 @@ private class TrendBars(
         if (values.isEmpty()) return
         val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
         val slot = width.toFloat() / values.size
-        val barWidth = (slot * 0.56f).coerceAtLeast(ui.dp(3).toFloat())
+        val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
         val base = height * 0.68f
         val chartTop = height * 0.08f
         values.forEachIndexed { index, item ->
