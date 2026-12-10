@@ -78,7 +78,7 @@ class ArtWallpaperService : WallpaperService() {
             Color.CYAN, Color.MAGENTA, Color.BLUE, Color.CYAN
         )
         private var edgeGlowStart = 0L
-        private val edgeGlowMs = 1200f
+        private val edgeGlowMs = 3000f
         private var edgeGlowActive = false
         private var w = 0
         private var h = 0
