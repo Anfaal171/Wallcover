@@ -10,6 +10,8 @@ import android.graphics.SweepGradient
 import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -222,10 +224,11 @@ class ArtWallpaperService : WallpaperService() {
                     bitmap.getPixel(0, y),
                     bitmap.getPixel(x, bitmap.height / 8)
                 ).map { color ->
-                    val r = (Color.red(color) * 0.72f + 255 * 0.28f).toInt()
-                    val g = (Color.green(color) * 0.72f + 255 * 0.28f).toInt()
-                    val b = (Color.blue(color) * 0.72f + 255 * 0.28f).toInt()
-                    Color.rgb(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+                    val hsv = FloatArray(3)
+                    Color.colorToHSV(color, hsv)
+                    hsv[1] = (hsv[1] * 1.35f).coerceAtMost(1f)
+                    hsv[2] = (hsv[2] * 1.12f).coerceAtMost(1f)
+                    Color.HSVToColor(hsv)
                 }.toIntArray()
             } catch (_: Exception) {
                 intArrayOf(Color.CYAN, Color.MAGENTA, Color.BLUE, Color.CYAN)
@@ -234,53 +237,64 @@ class ArtWallpaperService : WallpaperService() {
 
         private fun drawEdgeGlow(canvas: Canvas) {
             if (!edgeGlowActive || w <= 0 || h <= 0) return
+
             val elapsed = SystemClock.uptimeMillis() - edgeGlowStart
             val t = (elapsed / edgeGlowMs).coerceIn(0f, 1f)
-            val fade = if (t < 0.18f) t / 0.18f else (1f - t) / 0.82f
-            val alpha = (fade.coerceIn(0f, 1f) * 235).toInt()
+            val envelope = if (t < 0.16f) t / 0.16f else (1f - t) / 0.84f
+            val alpha = (envelope.coerceIn(0f, 1f) * 230).toInt()
             if (alpha <= 0) return
 
-            val inset = 14f
+            val inset = 5f
             glowRect.set(inset, inset, w - inset, h - inset)
             glowPath.reset()
-            glowPath.addRoundRect(glowRect, 48f, 48f, Path.Direction.CW)
+            glowPath.addRoundRect(glowRect, 58f, 58f, Path.Direction.CW)
             pathMeasure.setPath(glowPath, true)
             val length = pathMeasure.length
             if (length <= 0f) return
 
             val shader = glowShader ?: return
-            glowMatrix.setRotate(elapsed * 0.34f, w / 2f, h / 2f)
+            glowMatrix.setRotate(elapsed * 0.42f, w / 2f, h / 2f)
             shader.setLocalMatrix(glowMatrix)
             glowPaint.shader = shader
-
-            // A short, bright ribbon travels continuously around the screen perimeter.
-            val ribbonLength = length * 0.30f
-            val head = ((elapsed * 0.78f) % length)
-            val tail = head - ribbonLength
-            movingLightPath.reset()
-            if (tail < 0f) {
-                pathMeasure.getSegment(0f, head, movingLightPath, true)
-                pathMeasure.getSegment(length + tail, length, movingLightPath, true)
-            } else {
-                pathMeasure.getSegment(tail, head, movingLightPath, true)
-            }
-
             glowPaint.strokeCap = Paint.Cap.ROUND
             glowPaint.strokeJoin = Paint.Join.ROUND
 
-            // Soft aura makes the moving ribbon visible without obscuring the wallpaper.
-            glowPaint.strokeWidth = 92f
-            glowPaint.alpha = (alpha * 0.30f).toInt()
-            canvas.drawPath(movingLightPath, glowPaint)
+            // A continuous, thin spectrum hugs the screen edge.
+            glowPaint.strokeWidth = 30f
+            glowPaint.alpha = (alpha * 0.20f).toInt()
+            canvas.drawPath(glowPath, glowPaint)
 
-            glowPaint.strokeWidth = 48f
-            glowPaint.alpha = (alpha * 0.55f).toInt()
-            canvas.drawPath(movingLightPath, glowPaint)
+            glowPaint.strokeWidth = 11f
+            glowPaint.alpha = (alpha * 0.48f).toInt()
+            canvas.drawPath(glowPath, glowPaint)
 
-            // Bright inner core gives the Siri-like edge trail a clear moving shape.
-            glowPaint.strokeWidth = 16f
+            glowPaint.strokeWidth = 3.5f
             glowPaint.alpha = alpha
-            canvas.drawPath(movingLightPath, glowPaint)
+            canvas.drawPath(glowPath, glowPaint)
+
+            // Two soft travelling highlights add the flowing Siri-like motion.
+            val head = ((elapsed * 1.05f) % length)
+            val segment = length * 0.13f
+            for (trail in 0..1) {
+                val shift = trail * length * 0.48f
+                val end = (head + shift) % length
+                val begin = end - segment
+                movingLightPath.reset()
+                if (begin < 0f) {
+                    pathMeasure.getSegment(0f, end, movingLightPath, true)
+                    pathMeasure.getSegment(length + begin, length, movingLightPath, true)
+                } else {
+                    pathMeasure.getSegment(begin, end, movingLightPath, true)
+                }
+
+                glowPaint.strokeWidth = 22f
+                glowPaint.alpha = (alpha * 0.34f).toInt()
+                canvas.drawPath(movingLightPath, glowPaint)
+
+                glowPaint.strokeWidth = 7f
+                glowPaint.alpha = (alpha * 0.82f).toInt()
+                canvas.drawPath(movingLightPath, glowPaint)
+            }
 
             glowPaint.shader = null
             glowPaint.alpha = 255
