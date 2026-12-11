@@ -62,21 +62,51 @@ object WallpaperVault {
     }
 
     fun save(context: Context, bitmap: Bitmap, title: String, artist: String, album: String, automatic: Boolean = false): Boolean {
-        return try {
+        var imageFile: File? = null
+        var imageTemp: File? = null
+        var metaTemp: File? = null
+        try {
             val dir = File(context.filesDir, "wallpaper_vault")
-            if (!dir.exists()) dir.mkdirs()
+            if (!dir.exists() && !dir.mkdirs()) return false
+            if (!dir.isDirectory) return false
             if (automatic && list(context).any { it.title == title && it.artist == artist && it.album == album }) return true
+
             val id = UUID.randomUUID().toString()
-            val image = File(dir, "$id.png")
-            FileOutputStream(image).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            imageFile = File(dir, "$id.png")
+            imageTemp = File(dir, "$id.png.tmp")
+            metaTemp = File(dir, "$id.json.tmp")
+            val metaFile = File(dir, "$id.json")
+
+            val compressed = FileOutputStream(imageTemp).use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            if (!compressed || imageTemp.length() == 0L) return false
+            if (!imageTemp.renameTo(imageFile)) {
+                imageTemp.copyTo(imageFile, overwrite = true)
+                imageTemp.delete()
+            }
+
             val meta = JSONObject().apply {
-                put("id", id); put("title", title); put("artist", artist)
-                put("album", album); put("createdAt", System.currentTimeMillis())
+                put("id", id)
+                put("title", title)
+                put("artist", artist)
+                put("album", album)
+                put("createdAt", System.currentTimeMillis())
                 put("favorite", false)
             }
-            File(dir, "$id.json").writeText(meta.toString())
+            metaTemp.writeText(meta.toString())
+            if (!metaTemp.renameTo(metaFile)) {
+                metaTemp.copyTo(metaFile, overwrite = true)
+                metaTemp.delete()
+            }
             true
-        } catch (_: Exception) { false }
+        } catch (_: Exception) {
+            imageFile?.delete()
+            false
+        } finally {
+            imageTemp?.delete()
+            metaTemp?.delete()
+        }
     }
 
     fun list(context: Context): List<VaultItem> {
