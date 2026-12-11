@@ -524,7 +524,9 @@ class MainActivity : Activity() {
         ui.circleBg(arrow) { it.accent }
         open.addView(
             arrow,
-            FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.START or Gravity.CENTER_VERTICAL)
+            FrameLayout.LayoutParams(ui.dp(44), ui.dp(44), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                leftMargin = ui.dp(8)
+            }
         )
 
         root.addView(
