@@ -200,6 +200,57 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             topMargin = ui.dp(6)
         })
         body.addView(hero)
+
+        if (data.plays > 0) {
+            val peak = data.bucketMinutes.maxByOrNull { it.second }
+            val highlights = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, ui.dp(10), 0, 0)
+            }
+
+            fun highlight(label: String, value: String, detail: String): View {
+                val tile = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(ui.dp(12), ui.dp(12), ui.dp(10), ui.dp(12))
+                    ui.glassBg(this, 16)
+                }
+                tile.addView(ui.label(label, 9f, Role.ACCENT, true).apply {
+                    letterSpacing = 0.08f
+                })
+                tile.addView(ui.label(value, 15f, Role.TEXT, true).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, ui.dp(7), 0, ui.dp(3))
+                })
+                tile.addView(ui.label(detail, 10f, Role.DIM).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                return tile
+            }
+
+            val artist = data.artists.firstOrNull()
+            highlights.addView(
+                highlight(
+                    "TOP ARTIST",
+                    artist?.first ?: "Not available",
+                    artist?.let { "${it.second} PLAYS" } ?: "NO ARTIST DATA"
+                ),
+                LinearLayout.LayoutParams(0, ui.WRAP, 1f)
+            )
+            highlights.addView(
+                highlight(
+                    "BUSIEST SLOT",
+                    peak?.first ?: "Not available",
+                    peak?.let { "${it.second} MINUTES" } ?: "NO ACTIVITY"
+                ),
+                LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
+                    leftMargin = ui.dp(8)
+                }
+            )
+            body.addView(highlights)
+        }
+
         body.addView(ui.label("01  /  LISTENING TREND", 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             letterSpacing = 0.015f
