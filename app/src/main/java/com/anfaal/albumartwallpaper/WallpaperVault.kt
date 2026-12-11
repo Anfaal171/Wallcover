@@ -254,21 +254,51 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         }
         items.forEach { item ->
             val card = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
+                orientation = LinearLayout.VERTICAL
+                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(9))
             }
             ui.glassBg(card, 20)
+
+            val topRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val artFrame = FrameLayout(act).apply {
+                background = ui.rounded(ThemeManager.shown.chipFill, 3)
+                setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2))
+            }
             val art = ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageBitmap(BitmapFactory.decodeFile(item.image.absolutePath))
             }
-            card.addView(art, LinearLayout.LayoutParams(ui.dp(76), ui.dp(76)))
-            val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            details.addView(ui.label(item.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply { maxLines = 1 })
-            details.addView(ui.label(item.artist, 12f, Role.DIM).apply { maxLines = 1 })
-            details.addView(ui.label("${item.image.length() / 1024} KB · ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.createdAt))}", 10f, Role.DIM))
-            val actionRows = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            artFrame.addView(art, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
+            topRow.addView(artFrame, LinearLayout.LayoutParams(ui.dp(76), ui.dp(76)))
+
+            val details = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            details.addView(ui.label(item.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            details.addView(ui.label(item.artist.ifBlank { "Unknown artist" }, 12f, Role.DIM).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, ui.dp(3), 0, 0)
+            })
+            details.addView(ui.label("${item.image.length() / 1024} KB  ·  ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.createdAt))}", 10f, Role.DIM).apply {
+                setPadding(0, ui.dp(5), 0, 0)
+            })
+            topRow.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
+                leftMargin = ui.dp(11)
+            })
+            card.addView(topRow)
+
+            val actionRows = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, ui.dp(8), 0, 0)
+            }
             val firstActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             val secondActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             fun action(row: LinearLayout, label: String, callback: () -> Unit) {
@@ -278,8 +308,8 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                     setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
                     setOnClickListener { callback() }
                 }
-                ui.solidBg(button, 9) { it.chipFill }
-                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(34), 1f).apply {
+                ui.solidBg(button, 3) { it.chipFill }
+                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(32), 1f).apply {
                     setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2))
                 })
             }
@@ -287,7 +317,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 if (WallpaperVault.reapply(item)) Toast.makeText(act, "Restored in Coverwall live wallpaper", Toast.LENGTH_SHORT).show()
                 else Toast.makeText(act, "Couldn't load this artwork", Toast.LENGTH_SHORT).show()
             }
-            action(firstActions, if (item.favorite) "★ FAV" else "☆ FAV") {
+            action(firstActions, if (item.favorite) "★ FAVOURITE" else "☆ FAVOURITE") {
                 WallpaperVault.toggleFavorite(act, item)
                 rebuild()
             }
@@ -300,8 +330,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             }
             actionRows.addView(firstActions)
             actionRows.addView(secondActions)
-            details.addView(actionRows, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
-            card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(10) })
+            card.addView(actionRows)
             card.setOnClickListener { showPreview(item) }
             container.addView(card, ui.mw(0, 10))
         }
