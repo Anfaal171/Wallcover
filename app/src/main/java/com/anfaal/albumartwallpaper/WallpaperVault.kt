@@ -312,8 +312,12 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         val searchBox = EditText(act).apply {
             hint = "SEARCH TITLE, ARTIST OR ALBUM"
             setSingleLine(true)
+            textSize = 13f
+            includeFontPadding = false
+            minHeight = ui.dp(48)
+            maxLines = 1
             setText(search)
-            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { search = s?.toString().orEmpty(); renderItemsInto(itemsContainer) }
@@ -325,14 +329,19 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
 
         val filters = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val fav = ui.label(if (favoritesOnly) "★ FAVOURITES" else "☆ FAVOURITES", 11f, Role.TEXT, true).apply {
-            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            gravity = Gravity.CENTER
+            minHeight = ui.dp(42)
+            includeFontPadding = false
+            setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10))
             setOnClickListener { favoritesOnly = !favoritesOnly; rebuild() }
         }
         ui.glassBg(fav, 14)
         filters.addView(fav, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sort = ui.label("SORT: ${sortNames[sortMode].uppercase(Locale.getDefault())}", 11f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
-            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            minHeight = ui.dp(42)
+            includeFontPadding = false
+            setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10))
             setOnClickListener { sortMode = (sortMode + 1) % sortNames.size; rebuild() }
         }
         ui.glassBg(sort, 14)
