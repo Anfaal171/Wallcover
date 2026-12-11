@@ -98,9 +98,13 @@ object WallpaperVault {
                 put("favorite", false)
             }
             metaTemp.writeText(meta.toString())
+            if (metaTemp.length() == 0L) throw IllegalStateException("Empty wallpaper metadata")
             if (!metaTemp.renameTo(metaFile)) {
                 metaTemp.copyTo(metaFile, overwrite = true)
                 metaTemp.delete()
+            }
+            if (!imageFile.exists() || imageFile.length() == 0L || !metaFile.exists() || metaFile.length() == 0L) {
+                throw IllegalStateException("Wallpaper save was incomplete")
             }
             true
         } catch (_: Exception) {
