@@ -545,7 +545,7 @@ class MainActivity : Activity() {
         root.addView(libraryRow, ui.mw(0, 4))
 
         val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
         }
         root.addView(settingsHeading, ui.mw())
