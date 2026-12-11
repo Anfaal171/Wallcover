@@ -120,6 +120,12 @@ class MainActivity : Activity() {
         runOnUiThread { updateNowPlaying() }
     }
 
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
     private fun notifOn() =
         Settings.Secure.getString(
             contentResolver,
@@ -192,9 +198,9 @@ class MainActivity : Activity() {
         val chip = ui.label("CHECKING", 9f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
-            minWidth = ui.dp(72)
-            minHeight = ui.dp(32)
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            minWidth = ui.dp(76)
+            minHeight = ui.dp(30)
+            typeface = pixelTypeface()
             letterSpacing = 0.025f
             setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
             maxLines = 1
@@ -206,7 +212,7 @@ class MainActivity : Activity() {
             chip.setTextColor(if (tile.isDone) p.onAccent else p.textDim)
             chip.background = ui.rounded(
                 if (tile.isDone) p.accent else p.chipFill,
-                8
+                4
             )
         }
         val chipLp = LinearLayout.LayoutParams(ui.WRAP, ui.WRAP)
@@ -237,7 +243,7 @@ class MainActivity : Activity() {
 
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.addView(ui.label(title, 16f, Role.TEXT, true))
+        col.addView(ui.label(title, 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false })
 
         val subText = ui.label("", 12f, Role.DIM)
         col.addView(subText)
@@ -254,17 +260,20 @@ class MainActivity : Activity() {
     private fun featureCard(title: String, subtitle: String, marker: String, action: () -> Unit): View {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             isClickable = false
         }
         val mark = ui.label(marker, 18f, Role.ACCENT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
         }
-        content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(30)))
+        content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(26)))
         content.addView(ui.label(title, 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(8), 0, ui.dp(3))
+            includeFontPadding = false
+            maxLines = 2
+            setPadding(0, ui.dp(6), 0, ui.dp(3))
         })
         content.addView(ui.label(subtitle, 11f, Role.DIM).apply { maxLines = 2 })
         return ui.glassSurface(blurTarget, content, 18, true).apply {
@@ -317,18 +326,21 @@ class MainActivity : Activity() {
             ui.dp(20), ui.dp(28)
         )
 
-        val arcadeTag = ui.label("COVERWALL  /  PLAYER 01", 10f, Role.ACCENT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.16f
+        val arcadeTag = ui.label("♥  COVERWALL  /  PLAYER 01", 10f, Role.ACCENT, true).apply {
+            typeface = pixelTypeface()
+            includeFontPadding = false
+            letterSpacing = 0.08f
             setPadding(ui.dp(2), 0, 0, ui.dp(8))
         }
         root.addView(arcadeTag, ui.mw())
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 32f
-        heading.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-        heading.setLineSpacing(0f, 1.05f)
+        heading.textSize = 29f
+        heading.typeface = pixelTypeface()
+        heading.includeFontPadding = false
+        heading.setLineSpacing(0f, 1.02f)
+        heading.setPadding(0, 0, ui.dp(28), 0)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -353,9 +365,10 @@ class MainActivity : Activity() {
         binder.bind { p -> sparkle.accent = p.accent }
 
         val spl = FrameLayout.LayoutParams(
-            ui.dp(96), ui.dp(96)
+            ui.dp(48), ui.dp(48)
         )
-        spl.gravity = Gravity.TOP or Gravity.END
+        spl.gravity = Gravity.BOTTOM or Gravity.END
+        spl.bottomMargin = ui.dp(2)
         hero.addView(sparkle, spl)
         root.addView(hero, ui.mw(8, 8))
 
@@ -365,7 +378,8 @@ class MainActivity : Activity() {
             Role.DIM
         )
         sub.textSize = 11f
-        sub.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+        sub.typeface = pixelTypeface()
+        sub.includeFontPadding = false
         sub.letterSpacing = 0.025f
         sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(18))
         root.addView(sub)
@@ -525,7 +539,7 @@ class MainActivity : Activity() {
         )
 
         val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
         }
         root.addView(libraryHeading, ui.mw())
@@ -539,7 +553,7 @@ class MainActivity : Activity() {
         root.addView(libraryRow, ui.mw(0, 4))
 
         val settingsHeading = ui.label("PERSONALISE", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
         }
         root.addView(settingsHeading, ui.mw())
