@@ -440,12 +440,16 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 val button = ui.label(label, 10f, Role.ACCENT, true).apply {
                     isSingleLine = true
                     gravity = Gravity.CENTER
-                    setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
+                    includeFontPadding = false
+                    setPadding(ui.dp(3), ui.dp(8), ui.dp(3), ui.dp(8))
+                    minHeight = ui.dp(38)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setOnClickListener { callback() }
                 }
-                ui.solidBg(button, 3) { it.chipFill }
-                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(32), 1f).apply {
-                    setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2))
+                ui.solidBg(button, 4) { it.chipFill }
+                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(38), 1f).apply {
+                    setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
                 })
             }
             action(firstActions, "APPLY") {
