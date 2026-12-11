@@ -162,7 +162,10 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         listOf("Hour", "Day", "Week", "Month").forEachIndexed { index, label ->
             val tab = ui.label(label, 12f, Role.TEXT, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(ui.dp(5), ui.dp(9), ui.dp(5), ui.dp(9))
+                includeFontPadding = false
+                minHeight = ui.dp(42)
+                typeface = pixelTypeface()
+                setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10))
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
