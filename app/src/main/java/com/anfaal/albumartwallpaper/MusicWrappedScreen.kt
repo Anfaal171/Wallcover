@@ -256,7 +256,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             }
-            ui.solidBg(rank, 3) { if (index == 0) it.accent else it.deep }
+            ui.solidBg(rank, 3) { if (index == 0) it.accent else it.chipFill }
             line.addView(rank, LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)))
 
             val info = LinearLayout(act).apply {
