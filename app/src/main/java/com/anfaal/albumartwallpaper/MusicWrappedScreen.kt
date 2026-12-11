@@ -237,21 +237,60 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             letterSpacing = 0.015f
             setPadding(0, ui.dp(22), 0, ui.dp(9))
         })
-        if (rows.isEmpty()) root.addView(ui.label("Not enough data yet.", 13f, Role.DIM))
-        else rows.forEachIndexed { index, row ->
+        if (rows.isEmpty()) {
+            root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
+                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4))
+            })
+            return
+        }
+        val maxCount = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+        rows.forEachIndexed { index, row ->
             val line = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
+                setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8))
                 ui.glassBg(this, 16)
             }
-            line.addView(ui.label("${index + 1}", 13f, Role.ACCENT, true), LinearLayout.LayoutParams(ui.dp(24), ui.WRAP))
-            line.addView(ui.label(row.first, 14f, Role.TEXT, true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(8) })
-            line.addView(ui.label("${row.second}", 13f, Role.DIM, true))
+            val rank = ui.label("%02d".format(Locale.getDefault(), index + 1), 11f, Role.ON_ACCENT, true).apply {
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            }
+            ui.solidBg(rank, 3) { if (index == 0) it.accent else it.deep }
+            line.addView(rank, LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)))
+
+            val info = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            info.addView(ui.label(row.first, 13f, Role.TEXT, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            val track = android.widget.FrameLayout(act).apply {
+                background = ui.rounded(ThemeManager.shown.chipFill, 2)
+            }
+            val fill = View(act).apply {
+                background = ui.rounded(ThemeManager.shown.accent, 2)
+            }
+            val trackWidth = ui.dp(104)
+            track.addView(fill, android.widget.FrameLayout.LayoutParams(
+                (trackWidth * row.second.coerceAtLeast(0) / maxCount).coerceAtLeast(ui.dp(3)),
+                ui.dp(4),
+                Gravity.START
+            ))
+            info.addView(track, LinearLayout.LayoutParams(trackWidth, ui.dp(4)).apply {
+                topMargin = ui.dp(6)
+            })
+            line.addView(info, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
+                leftMargin = ui.dp(10)
+                rightMargin = ui.dp(8)
+            })
+            line.addView(ui.label("${row.second}×", 12f, Role.ACCENT, true).apply {
+                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            })
             root.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
-                bottomMargin = ui.dp(5)
+                bottomMargin = ui.dp(6)
             })
         }
     }
