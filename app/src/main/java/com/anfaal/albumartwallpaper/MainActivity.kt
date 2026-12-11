@@ -104,8 +104,11 @@ class MainActivity : Activity() {
     private lateinit var themeSub: TextView
     private lateinit var setupCount: TextView
     private lateinit var cover: ImageView
+    private lateinit var npEyebrow: TextView
+    private lateinit var npStatus: TextView
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
+    private var hasNowPlaying = false
 
     private val tiles = mutableListOf<Tile>()
     private var homeView: View? = null
@@ -390,17 +393,52 @@ class MainActivity : Activity() {
         val npCol = LinearLayout(this)
         npCol.orientation = LinearLayout.VERTICAL
 
-        npTitle = ui.label("", 16f, Role.TEXT, true)
-        npTitle.maxLines = 1
-        npTitle.ellipsize = TextUtils.TruncateAt.END
+        val npMeta = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
 
-        npArtist = ui.label("", 13f, Role.DIM)
-        npArtist.maxLines = 1
-        npArtist.ellipsize = TextUtils.TruncateAt.END
+        npEyebrow = ui.label("NOW PLAYING", 9f, Role.ACCENT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.12f
+            includeFontPadding = false
+        }
+
+        npStatus = ui.label("IDLE", 9f, Role.DIM, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.06f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(ui.dp(7), ui.dp(4), ui.dp(7), ui.dp(4))
+        }
+
+        npMeta.addView(npEyebrow, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        npMeta.addView(npStatus)
+        npCol.addView(npMeta)
+
+        npTitle = ui.label("", 16f, Role.TEXT, true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, ui.dp(7), 0, 0)
+        }
+
+        npArtist = ui.label("", 12f, Role.DIM).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, ui.dp(3), 0, 0)
+        }
 
         npCol.addView(npTitle)
         npCol.addView(npArtist)
         np.addView(npCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+        binder.bind { p ->
+            npStatus.setTextColor(if (hasNowPlaying) p.onAccent else p.textDim)
+            npStatus.background = ui.rounded(
+                if (hasNowPlaying) p.accent else p.chipFill,
+                6
+            )
+        }
 
         root.addView(
             ui.glassSurface(blurTarget, np, 24),
@@ -705,15 +743,19 @@ class MainActivity : Activity() {
         val n = ArtState.now
         val a = n.art
 
-        if (a != null && n.title.isNotBlank()) {
+        hasNowPlaying = a != null && n.title.isNotBlank()
+        if (hasNowPlaying) {
             cover.setImageBitmap(a)
             npTitle.text = n.title
-            npArtist.text = n.artist
+            npArtist.text = n.artist.ifBlank { "Unknown artist" }
+            npStatus.text = "LIVE"
         } else {
             cover.setImageDrawable(null)
             npTitle.text = "Nothing playing"
             npArtist.text = "Play a song on Spotify"
+            npStatus.text = "IDLE"
         }
+        binder.reapply()
     }
 
     private fun refresh() {
