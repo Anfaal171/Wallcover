@@ -203,7 +203,7 @@ class ThemeScreen(
         // Appearance, always enabled
         val c2 = card()
         c2.addView(
-            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
+            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         val chipRow = LinearLayout(act)
@@ -221,9 +221,10 @@ class ThemeScreen(
             )
             tv.gravity = Gravity.CENTER
             tv.setPadding(
-                ui.dp(14), ui.dp(8),
-                ui.dp(14), ui.dp(8)
+                ui.dp(4), ui.dp(10),
+                ui.dp(4), ui.dp(10)
             )
+            tv.maxLines = 1
 
             chipViews.add(Pair(m.first, tv))
 
@@ -232,9 +233,9 @@ class ThemeScreen(
             }
 
             val lp = LinearLayout.LayoutParams(
-                ui.WRAP, ui.WRAP
+                0, ui.dp(42), 1f
             )
-            lp.rightMargin = ui.dp(8)
+            lp.rightMargin = ui.dp(6)
             chipRow.addView(tv, lp)
         }
 
