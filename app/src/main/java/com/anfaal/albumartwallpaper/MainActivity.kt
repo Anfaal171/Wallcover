@@ -198,9 +198,9 @@ class MainActivity : Activity() {
         val chip = ui.label("CHECKING", 9f, Role.TEXT, true).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
-            minWidth = ui.dp(72)
-            minHeight = ui.dp(32)
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            minWidth = ui.dp(76)
+            minHeight = ui.dp(30)
+            typeface = pixelTypeface()
             letterSpacing = 0.025f
             setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
             maxLines = 1
@@ -212,7 +212,7 @@ class MainActivity : Activity() {
             chip.setTextColor(if (tile.isDone) p.onAccent else p.textDim)
             chip.background = ui.rounded(
                 if (tile.isDone) p.accent else p.chipFill,
-                8
+                4
             )
         }
         val chipLp = LinearLayout.LayoutParams(ui.WRAP, ui.WRAP)
@@ -243,7 +243,7 @@ class MainActivity : Activity() {
 
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.addView(ui.label(title, 16f, Role.TEXT, true))
+        col.addView(ui.label(title, 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false })
 
         val subText = ui.label("", 12f, Role.DIM)
         col.addView(subText)
