@@ -130,17 +130,36 @@ object WallpaperVault {
 
     fun list(context: Context): List<VaultItem> {
         val dir = File(context.filesDir, "wallpaper_vault")
-        return (dir.listFiles()?.filter { it.extension == "json" } ?: emptyList()).mapNotNull { metaFile ->
+        val files = dir.listFiles() ?: return emptyList()
+        val metadataFiles = files.filter { it.isFile && it.extension == "json" }
+        val items = metadataFiles.mapNotNull { metaFile ->
             try {
                 val j = JSONObject(metaFile.readText())
                 val id = j.getString("id")
                 val image = File(dir, "$id.png")
-                if (!image.exists()) null else VaultItem(
+                if (!image.isFile || image.length() == 0L) null else VaultItem(
                     id, j.optString("title"), j.optString("artist"), j.optString("album"),
                     j.optLong("createdAt"), j.optBoolean("favorite"), image
                 )
             } catch (_: Exception) { null }
-        }.sortedByDescending { it.createdAt }
+        }
+
+        // Remove incomplete leftovers from interrupted saves, but leave valid saved artwork untouched.
+        val validIds = items.mapTo(HashSet()) { it.id }
+        files.filter { file ->
+            file.isFile && file.extension == "png" && file.nameWithoutExtension !in validIds &&
+                System.currentTimeMillis() - file.lastModified() > 24L * 60L * 60L * 1000L
+        }.forEach { it.delete() }
+        metadataFiles.filter { metaFile ->
+            metaFile.nameWithoutExtension !in validIds &&
+                System.currentTimeMillis() - metaFile.lastModified() > 24L * 60L * 60L * 1000L
+        }.forEach { it.delete() }
+        files.filter { file ->
+            file.isFile && file.name.endsWith(".tmp") &&
+                System.currentTimeMillis() - file.lastModified() > 24L * 60L * 60L * 1000L
+        }.forEach { it.delete() }
+
+        return items.sortedByDescending { it.createdAt }
     }
 
     fun toggleFavorite(context: Context, item: VaultItem) {
