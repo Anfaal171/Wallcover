@@ -260,17 +260,20 @@ class MainActivity : Activity() {
     private fun featureCard(title: String, subtitle: String, marker: String, action: () -> Unit): View {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             isClickable = false
         }
         val mark = ui.label(marker, 18f, Role.ACCENT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
         }
-        content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(30)))
+        content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(26)))
         content.addView(ui.label(title, 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(8), 0, ui.dp(3))
+            includeFontPadding = false
+            maxLines = 2
+            setPadding(0, ui.dp(6), 0, ui.dp(3))
         })
         content.addView(ui.label(subtitle, 11f, Role.DIM).apply { maxLines = 2 })
         return ui.glassSurface(blurTarget, content, 18, true).apply {
