@@ -303,12 +303,18 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8))
                 ui.glassBg(this, 16)
             }
-            val rank = ui.label("%02d".format(Locale.getDefault(), index + 1), 11f, Role.ON_ACCENT, true).apply {
+            val rankLabel = when (index) {
+                0 -> "01 ★"
+                1 -> "02"
+                2 -> "03"
+                else -> "%02d".format(Locale.getDefault(), index + 1)
+            }
+            val rank = ui.label(rankLabel, 10f, Role.ON_ACCENT, true).apply {
                 gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             }
             ui.solidBg(rank, 3) { if (index == 0) it.accent else it.chipFill }
-            line.addView(rank, LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)))
+            line.addView(rank, LinearLayout.LayoutParams(ui.dp(if (index == 0) 38 else 30), ui.dp(30)))
 
             val info = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
@@ -319,27 +325,36 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
             val track = android.widget.FrameLayout(act).apply {
-                background = ui.rounded(ThemeManager.shown.chipFill, 2)
+                background = ui.rounded(ThemeManager.shown.chipFill, 3)
             }
             val fill = View(act).apply {
-                background = ui.rounded(ThemeManager.shown.accent, 2)
+                background = ui.rounded(ThemeManager.shown.accent, 3)
             }
             val trackWidth = ui.dp(104)
+            val ratio = row.second.coerceAtLeast(0).toFloat() / maxCount.toFloat()
             track.addView(fill, android.widget.FrameLayout.LayoutParams(
-                (trackWidth * row.second.coerceAtLeast(0) / maxCount).coerceAtLeast(ui.dp(3)),
-                ui.dp(4),
+                (trackWidth * ratio).toInt().coerceAtLeast(ui.dp(3)),
+                ui.dp(6),
                 Gravity.START
             ))
-            info.addView(track, LinearLayout.LayoutParams(trackWidth, ui.dp(4)).apply {
-                topMargin = ui.dp(6)
+            info.addView(track, LinearLayout.LayoutParams(trackWidth, ui.dp(6)).apply {
+                topMargin = ui.dp(7)
             })
             line.addView(info, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
                 leftMargin = ui.dp(10)
                 rightMargin = ui.dp(8)
             })
-            line.addView(ui.label("${row.second}×", 12f, Role.ACCENT, true).apply {
+            val count = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            count.addView(ui.label(row.second.toString(), 13f, Role.ACCENT, true).apply {
                 typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             })
+            count.addView(ui.label("PLAYS", 8f, Role.DIM, true).apply {
+                letterSpacing = 0.08f
+            })
+            line.addView(count)
             root.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
                 bottomMargin = ui.dp(6)
             })
