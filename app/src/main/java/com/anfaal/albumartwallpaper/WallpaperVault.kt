@@ -446,18 +446,18 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             val firstActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             val secondActions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             fun action(row: LinearLayout, label: String, callback: () -> Unit) {
-                val button = ui.label(label, 10f, Role.ACCENT, true).apply {
+                val button = ui.label(label, 10f, Role.TEXT, true).apply {
                     isSingleLine = true
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     setPadding(ui.dp(3), ui.dp(8), ui.dp(3), ui.dp(8))
-                    minHeight = ui.dp(38)
+                    minHeight = ui.dp(42)
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setOnClickListener { callback() }
                 }
                 ui.solidBg(button, 4) { it.chipFill }
-                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(38), 1f).apply {
+                row.addView(button, LinearLayout.LayoutParams(0, ui.dp(42), 1f).apply {
                     setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
                 })
             }

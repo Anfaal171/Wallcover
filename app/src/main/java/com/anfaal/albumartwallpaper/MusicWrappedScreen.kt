@@ -262,11 +262,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             body.addView(highlights)
         }
 
-        body.addView(ui.label("01  /  LISTENING TREND", 14f, Role.TEXT, true).apply {
-            typeface = pixelTypeface()
-            letterSpacing = 0.015f
-            setPadding(0, ui.dp(18), 0, ui.dp(8))
-        })
+        addSectionHeading(body, "01", "LISTENING TREND", 18)
         val chartPanel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(2))
@@ -288,17 +284,32 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         return body
     }
 
+    private fun addSectionHeading(root: LinearLayout, number: String, title: String, top: Int) {
+        val heading = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, ui.dp(top), 0, ui.dp(9))
+        }
+        heading.addView(ui.label(number, 10f, Role.ACCENT, true).apply {
+            typeface = ui.font(true)
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(ui.dp(30), ui.WRAP))
+        heading.addView(ui.label(title, 13f, Role.TEXT, true).apply {
+            typeface = ui.font(true)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        root.addView(heading, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
+    }
+
     private fun addRankings(root: LinearLayout, title: String, rows: List<Pair<String, Int>>) {
         val sectionNo = when (title.lowercase(Locale.getDefault())) {
             "top artists" -> "02"
             "top albums" -> "03"
             else -> "04"
         }
-        root.addView(ui.label("${sectionNo}  /  ${title.uppercase(Locale.getDefault())}", 14f, Role.TEXT, true).apply {
-            typeface = pixelTypeface()
-            letterSpacing = 0.015f
-            setPadding(0, ui.dp(22), 0, ui.dp(9))
-        })
+        addSectionHeading(root, sectionNo, title.uppercase(Locale.getDefault()), 22)
         if (rows.isEmpty()) {
             root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
                 typeface = ui.font(true)

@@ -336,11 +336,11 @@ class MainActivity : Activity() {
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 29f
+        heading.textSize = 21f
         heading.typeface = pixelTypeface()
         heading.includeFontPadding = false
         heading.setLineSpacing(0f, 1.02f)
-        heading.setPadding(0, 0, ui.dp(28), 0)
+        heading.setPadding(0, 0, ui.dp(44), 0)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -380,7 +380,7 @@ class MainActivity : Activity() {
         sub.textSize = 11f
         sub.typeface = pixelTypeface()
         sub.includeFontPadding = false
-        sub.letterSpacing = 0.025f
+        sub.letterSpacing = 0.01f
         sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(18))
         root.addView(sub)
 
