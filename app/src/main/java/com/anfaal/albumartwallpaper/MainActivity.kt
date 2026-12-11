@@ -324,17 +324,19 @@ class MainActivity : Activity() {
         )
 
         val arcadeTag = ui.label("♥  COVERWALL  /  PLAYER 01", 10f, Role.ACCENT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.16f
+            typeface = pixelTypeface()
+            includeFontPadding = false
+            letterSpacing = 0.08f
             setPadding(ui.dp(2), 0, 0, ui.dp(8))
         }
         root.addView(arcadeTag, ui.mw())
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 32f
+        heading.textSize = 29f
         heading.typeface = pixelTypeface()
-        heading.setLineSpacing(0f, 1.05f)
+        heading.includeFontPadding = false
+        heading.setLineSpacing(0f, 1.02f)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -359,7 +361,7 @@ class MainActivity : Activity() {
         binder.bind { p -> sparkle.accent = p.accent }
 
         val spl = FrameLayout.LayoutParams(
-            ui.dp(96), ui.dp(96)
+            ui.dp(72), ui.dp(72)
         )
         spl.gravity = Gravity.TOP or Gravity.END
         hero.addView(sparkle, spl)
