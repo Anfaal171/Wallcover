@@ -34,7 +34,7 @@ jobs:
             echo "MISSING $2"
             rm -f "app/src/main/assets/fonts/$2"
           }
-          get dmserifdisplay DMSerifDisplay-Regular.ttf
+          get pressstart2p PressStart2P-Regular.ttf\n          get dmserifdisplay DMSerifDisplay-Regular.ttf
           get dmserifdisplay DMSerifDisplay-Italic.ttf
           get anton Anton-Regular.ttf
           get archivoblack ArchivoBlack-Regular.ttf
