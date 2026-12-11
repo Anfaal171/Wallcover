@@ -191,11 +191,15 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     }
 
     fun pageBg(v: View) {
+        var world: PixelWorldDrawable? = null
         binder.bind { p ->
-            v.background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(p.bgTop, p.bgBottom)
-            )
+            val current = world
+            if (current == null) {
+                world = PixelWorldDrawable(p)
+                v.background = world
+            } else {
+                current.update(p)
+            }
         }
     }
 
