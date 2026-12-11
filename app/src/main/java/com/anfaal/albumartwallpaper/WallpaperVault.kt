@@ -65,7 +65,7 @@ object WallpaperVault {
         var imageFile: File? = null
         var imageTemp: File? = null
         var metaTemp: File? = null
-        try {
+        return try {
             val dir = File(context.filesDir, "wallpaper_vault")
             if (!dir.exists() && !dir.mkdirs()) return false
             if (!dir.isDirectory) return false
