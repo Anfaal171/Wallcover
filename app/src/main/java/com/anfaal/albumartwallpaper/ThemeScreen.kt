@@ -94,7 +94,7 @@ class ThemeScreen(
         root.addView(back)
 
         root.addView(
-            ui.label("COLOUR LAB", 26f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }
+            ui.label("THEME OPTIONS", 22f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f }
         )
 
         val sub = ui.label(
@@ -116,7 +116,7 @@ class ThemeScreen(
         ui.glassBg(pal, 10)
 
         pal.addView(
-            ui.label("CURRENT PALETTE", 13f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.03f },
+            ui.label("APP THEME", 13f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
