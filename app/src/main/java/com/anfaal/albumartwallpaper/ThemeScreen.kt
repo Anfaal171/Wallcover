@@ -71,6 +71,12 @@ class ThemeScreen(
         lockBtn.isEnabled = cfg.dynamic
     }
 
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
     private fun build(): View {
         val root = LinearLayout(act)
         root.orientation = LinearLayout.VERTICAL
@@ -269,7 +275,7 @@ class ThemeScreen(
 
         val c3 = card()
         c3.addView(
-            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
+            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         lockHint = ui.label("", 12f, Role.DIM)
