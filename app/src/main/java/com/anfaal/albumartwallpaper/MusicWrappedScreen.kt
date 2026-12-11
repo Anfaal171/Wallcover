@@ -272,7 +272,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             ui.glassBg(this, 18)
         }
         chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(126)
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
         ))
         body.addView(chartPanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP
@@ -452,7 +452,8 @@ private class TrendBars(
         val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
         val slot = width.toFloat() / values.size
         val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
-        val base = height * 0.68f
+        val labelBand = 22f * resources.displayMetrics.scaledDensity
+        val base = height - labelBand
         val chartTop = height * 0.08f
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = resources.displayMetrics.density
@@ -464,7 +465,7 @@ private class TrendBars(
         paint.style = Paint.Style.FILL
         if (!hasActivity) {
             paint.color = labelColor
-            paint.textSize = 11f * resources.displayMetrics.scaledDensity
+            paint.textSize = 11.5f * resources.displayMetrics.scaledDensity
             paint.textAlign = Paint.Align.CENTER
             canvas.drawText("NO LISTENING ACTIVITY YET", width / 2f, (chartTop + base) / 2f, paint)
         }
@@ -482,7 +483,7 @@ private class TrendBars(
             }
             if (showLabel) {
                 paint.color = labelColor
-                paint.textSize = 9f * resources.displayMetrics.scaledDensity
+                paint.textSize = 10.5f * resources.displayMetrics.scaledDensity
                 paint.textAlign = Paint.Align.CENTER
                 canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
             }
