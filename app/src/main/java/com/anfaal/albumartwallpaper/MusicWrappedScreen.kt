@@ -336,14 +336,21 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             val fill = View(act).apply {
                 background = ui.rounded(ThemeManager.shown.accent, 3)
             }
-            val trackWidth = ui.dp(104)
             val ratio = row.second.coerceAtLeast(0).toFloat() / maxCount.toFloat()
             track.addView(fill, android.widget.FrameLayout.LayoutParams(
-                (trackWidth * ratio).toInt().coerceAtLeast(ui.dp(3)),
-                ui.dp(6),
-                Gravity.START
+                0, ui.dp(6), Gravity.START
             ))
-            info.addView(track, LinearLayout.LayoutParams(trackWidth, ui.dp(6)).apply {
+            track.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                val params = fill.layoutParams as android.widget.FrameLayout.LayoutParams
+                val targetWidth = (view.width * ratio).toInt().coerceAtLeast(ui.dp(3))
+                if (params.width != targetWidth) {
+                    params.width = targetWidth
+                    fill.layoutParams = params
+                }
+            }
+            info.addView(track, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(6)
+            ).apply {
                 topMargin = ui.dp(7)
             })
             line.addView(info, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
