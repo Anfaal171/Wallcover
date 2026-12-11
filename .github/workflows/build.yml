@@ -1,0 +1,61 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ] 
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > app/coverwall.keystore
+      - name: Download fonts
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          get() {
+            for LIC in ofl apache ufl; do
+              if curl -fsSL --retry 2 -o "app/src/main/assets/fonts/$2" "https://raw.githubusercontent.com/google/fonts/main/$LIC/$1/$2"; then
+                echo "ok $2"
+                return 0
+              fi
+            done
+            echo "MISSING $2"
+            rm -f "app/src/main/assets/fonts/$2"
+          }
+          get pressstart2p PressStart2P-Regular.ttf
+          get dmserifdisplay DMSerifDisplay-Regular.ttf
+          get dmserifdisplay DMSerifDisplay-Italic.ttf
+          get anton Anton-Regular.ttf
+          get archivoblack ArchivoBlack-Regular.ttf
+          get michroma Michroma-Regular.ttf
+          get syncopate Syncopate-Regular.ttf
+          get syncopate Syncopate-Bold.ttf
+          get audiowide Audiowide-Regular.ttf
+          get poppins Poppins-ExtraLight.ttf
+          get poppins Poppins-Light.ttf
+          get poppins Poppins-Medium.ttf
+          get poppins Poppins-SemiBold.ttf
+          get righteous Righteous-Regular.ttf
+          get shrikhand Shrikhand-Regular.ttf
+          get abrilfatface AbrilFatface-Regular.ttf
+          get marcellus Marcellus-Regular.ttf
+          get crimsontext CrimsonText-Italic.ttf
+          get juliussansone JuliusSansOne-Regular.ttf
+          get tenorsans TenorSans-Regular.ttf
+      - run: gradle assembleDebug --no-daemon -PvCode=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlbumArtWallpaper-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
