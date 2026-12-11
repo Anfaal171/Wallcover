@@ -265,15 +265,26 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 gravity = Gravity.CENTER_VERTICAL
             }
             val artFrame = FrameLayout(act).apply {
-                background = ui.rounded(ThemeManager.shown.chipFill, 3)
-                setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2))
+                background = ui.rounded(ThemeManager.shown.chipFill, 4)
+                clipToOutline = true
             }
             val art = ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageBitmap(BitmapFactory.decodeFile(item.image.absolutePath))
             }
             artFrame.addView(art, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
-            topRow.addView(artFrame, LinearLayout.LayoutParams(ui.dp(76), ui.dp(76)))
+
+            if (item.favorite) {
+                val favoriteMark = ui.label("★", 12f, Role.ON_ACCENT, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(ui.dp(5), ui.dp(3), ui.dp(5), ui.dp(3))
+                }
+                ui.solidBg(favoriteMark, 8) { it.accent }
+                val markLp = FrameLayout.LayoutParams(ui.WRAP, ui.WRAP, Gravity.TOP or Gravity.END)
+                markLp.setMargins(0, ui.dp(4), ui.dp(4), 0)
+                artFrame.addView(favoriteMark, markLp)
+            }
+            topRow.addView(artFrame, LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)))
 
             val details = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
@@ -288,6 +299,13 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, ui.dp(3), 0, 0)
             })
+            if (item.album.isNotBlank()) {
+                details.addView(ui.label(item.album, 11f, Role.DIM).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, ui.dp(3), 0, 0)
+                })
+            }
             details.addView(ui.label("${item.image.length() / 1024} KB  ·  ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.createdAt))}", 10f, Role.DIM).apply {
                 setPadding(0, ui.dp(5), 0, 0)
             })
