@@ -251,7 +251,7 @@ class MainActivity : Activity() {
     private fun featureCard(title: String, subtitle: String, marker: String, action: () -> Unit): View {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
             isClickable = false
         }
         val mark = ui.label(marker, 18f, Role.ACCENT, true).apply {
@@ -316,17 +316,17 @@ class MainActivity : Activity() {
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 30f
+        heading.textSize = 32f
         heading.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
         heading.setLineSpacing(0f, 1.05f)
 
         binder.bind { p ->
             val s = SpannableString(
-                "YOUR SOUND.\nON YOUR WALL."
+                "PIXEL YOUR SOUND.\nOWN YOUR WALL."
             )
             s.setSpan(
                 ForegroundColorSpan(p.accent),
-                s.indexOf("WALL."),
+                s.indexOf("OWN YOUR WALL."),
                 s.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
@@ -350,11 +350,14 @@ class MainActivity : Activity() {
         root.addView(hero, ui.mw(8, 8))
 
         val sub = ui.label(
-            "THE ART OF WHAT YOU PLAY.",
+            "▰  MUSIC IN PIXELS. WALLPAPER IN MOTION.",
             14f,
             Role.DIM
         )
-        sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(22))
+        sub.textSize = 11f
+        sub.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+        sub.letterSpacing = 0.025f
+        sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(18))
         root.addView(sub)
 
         val np = LinearLayout(this)
@@ -372,7 +375,7 @@ class MainActivity : Activity() {
         cover.clipToOutline = true
 
         val cvl = LinearLayout.LayoutParams(
-            ui.dp(64), ui.dp(64)
+            ui.dp(68), ui.dp(68)
         )
         cvl.rightMargin = ui.dp(14)
         np.addView(cover, cvl)
@@ -478,7 +481,7 @@ class MainActivity : Activity() {
 
         val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(6))
+            setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
         }
         root.addView(libraryHeading, ui.mw())
         val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
