@@ -67,7 +67,13 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         return v
     }
 
-    private fun pixelTypeface(): android.graphics.Typeface = try {\n        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")\n    } catch (_: Exception) {\n        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)\n    }\n\n    private fun build(): View {
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
+    private fun build(): View {
         val root = LinearLayout(act)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
