@@ -311,8 +311,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             val line = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = ui.dp(54)
                 setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8))
-                ui.glassBg(this, 18)
+                ui.glassBg(this, 8)
             }
             val rankLabel = when (index) {
                 0 -> "01 ★"
@@ -324,6 +325,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 gravity = Gravity.CENTER
                 typeface = pixelTypeface()
             }
+            rank.includeFontPadding = false
             ui.solidBg(rank, 3) { if (index == 0) it.accent else it.chipFill }
             line.addView(rank, LinearLayout.LayoutParams(ui.dp(if (index == 0) 38 else 30), ui.dp(30)))
 
