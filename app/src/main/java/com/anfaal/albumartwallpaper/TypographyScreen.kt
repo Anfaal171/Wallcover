@@ -106,6 +106,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val nav = LinearLayout(act)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
+        nav.weightSum = 4f
         val prev = chip("‹ Prev")
         val nxt = chip("Next ›")
         sampleLabel = ui.label("", 13f, Role.DIM)
@@ -118,9 +119,9 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             sampleIndex++
             renderPreview()
         }
-        nav.addView(prev)
-        nav.addView(sampleLabel, LinearLayout.LayoutParams(ui.dp(110), ui.WRAP))
-        nav.addView(nxt)
+        nav.addView(prev, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
+        nav.addView(sampleLabel, LinearLayout.LayoutParams(0, ui.dp(42), 2f))
+        nav.addView(nxt, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
         root.addView(nav, ui.mw(12, 18))
 
         // on / off
@@ -131,7 +132,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
-        enRow.addView(ui.label("SHOW TYPOGRAPHY", 14f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) },
+        enRow.addView(ui.label("SHOW TYPOGRAPHY", 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sw = Switch(act)
         sw.isChecked = draft.enabled
@@ -156,7 +157,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         controls.orientation = LinearLayout.VERTICAL
         controls.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
         ui.glassBg(controls, 24)
-        controls.addView(ui.label("TEXT POSITION", 14f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) })
+        controls.addView(ui.label("TEXT POSITION", 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false })
 
         val positions = listOf("auto" to "Auto", "top" to "Top", "upper" to "Upper", "center" to "Center", "lower" to "Lower", "bottom" to "Bottom")
         val posScroll = HorizontalScrollView(act).apply {
