@@ -161,11 +161,11 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         header.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
         root.addView(header)
-        root.addView(ui.label("THE VAULT", 30f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.01f;
-            setPadding(0, ui.dp(14), 0, ui.dp(4))
+        root.addView(ui.label("THE VAULT", 25f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.01f;
+            setPadding(0, ui.dp(9), 0, ui.dp(3))
         })
-        root.addView(ui.label("Keep your favourite album artwork, ready to restore anytime.", 14f, Role.DIM).apply {
-            setPadding(0, 0, 0, ui.dp(16))
+        root.addView(ui.label("YOUR SAVED ARTWORK, READY TO REAPPLY.", 11f, Role.DIM).apply {
+            setPadding(0, 0, 0, ui.dp(10))
         })
 
         val auto = android.widget.Switch(act).apply {
@@ -175,13 +175,13 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         }
         binder.bind { auto.setTextColor(it.text) }
         ui.glassBg(auto, 18, true)
-        auto.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        auto.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
         root.addView(auto, ui.mw(0, 12))
 
         val current = ArtState.now
         val save = ui.label("＋  SAVE CURRENT ARTWORK", 13f, Role.ON_ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }.apply {
             gravity = Gravity.CENTER
-            setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
+            setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11))
             setOnClickListener {
                 val now = ArtState.now
                 val art = now.art
@@ -256,14 +256,14 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             val card = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
             }
             ui.glassBg(card, 20)
             val art = ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageBitmap(BitmapFactory.decodeFile(item.image.absolutePath))
             }
-            card.addView(art, LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)))
+            card.addView(art, LinearLayout.LayoutParams(ui.dp(76), ui.dp(76)))
             val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
             details.addView(ui.label(item.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply { maxLines = 1 })
             details.addView(ui.label(item.artist, 12f, Role.DIM).apply { maxLines = 1 })
@@ -275,7 +275,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 val button = ui.label(label, 10f, Role.ACCENT, true).apply {
                     isSingleLine = true
                     gravity = Gravity.CENTER
-                    setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8))
+                    setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
                     setOnClickListener { callback() }
                 }
                 ui.solidBg(button, 9) { it.chipFill }
