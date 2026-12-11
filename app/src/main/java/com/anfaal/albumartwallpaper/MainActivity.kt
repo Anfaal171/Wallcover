@@ -314,6 +314,13 @@ class MainActivity : Activity() {
             ui.dp(20), ui.dp(28)
         )
 
+        val arcadeTag = ui.label("COVERWALL  /  PLAYER 01", 10f, Role.ACCENT, true).apply {
+            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.16f
+            setPadding(ui.dp(2), 0, 0, ui.dp(8))
+        }
+        root.addView(arcadeTag, ui.mw())
+
         val hero = FrameLayout(this)
         val heading = TextView(this)
         heading.textSize = 32f
