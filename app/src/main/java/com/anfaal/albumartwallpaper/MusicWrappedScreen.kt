@@ -127,6 +127,12 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend)
     }
 
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
     private fun buildContent(): View {
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -138,11 +144,11 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             gravity = Gravity.CENTER
             setOnClickListener { stop(); onClose() }
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
-        top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
+        top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = pixelTypeface(); letterSpacing = 0.14f })
         root.addView(top)
         root.addView(ui.label("THE LISTENING\nARCADE", 28f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = -0.045f
+            typeface = pixelTypeface()
+            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = 0.0f
         })
         root.addView(ui.label("YOUR MUSIC, MAPPED OUT.", 11f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
@@ -156,7 +162,10 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         listOf("Hour", "Day", "Week", "Month").forEachIndexed { index, label ->
             val tab = ui.label(label, 12f, Role.TEXT, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(ui.dp(5), ui.dp(9), ui.dp(5), ui.dp(9))
+                includeFontPadding = false
+                minHeight = ui.dp(42)
+                typeface = pixelTypeface()
+                setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10))
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
@@ -188,7 +197,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             letterSpacing = 0.12f
         })
         hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             setPadding(0, ui.dp(8), 0, ui.dp(4))
         })
         val heroFooter = LinearLayout(act).apply {
@@ -211,6 +220,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             fun highlight(label: String, value: String, detail: String): View {
                 val tile = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = ui.dp(88)
                     setPadding(ui.dp(12), ui.dp(12), ui.dp(10), ui.dp(12))
                     ui.glassBg(this, 18)
                 }
@@ -252,7 +263,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }
 
         body.addView(ui.label("01  /  LISTENING TREND", 14f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             letterSpacing = 0.015f
             setPadding(0, ui.dp(18), 0, ui.dp(8))
         })
@@ -284,13 +295,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             else -> "04"
         }
         root.addView(ui.label("${sectionNo}  /  ${title.uppercase(Locale.getDefault())}", 14f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             letterSpacing = 0.015f
             setPadding(0, ui.dp(22), 0, ui.dp(9))
         })
         if (rows.isEmpty()) {
             root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
-                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                typeface = pixelTypeface()
                 setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4))
             })
             return
@@ -300,8 +311,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             val line = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = ui.dp(54)
                 setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8))
-                ui.glassBg(this, 18)
+                ui.glassBg(this, 8)
             }
             val rankLabel = when (index) {
                 0 -> "01 ★"
@@ -311,8 +323,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             }
             val rank = ui.label(rankLabel, 10f, Role.ON_ACCENT, true).apply {
                 gravity = Gravity.CENTER
-                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                typeface = pixelTypeface()
             }
+            rank.includeFontPadding = false
             ui.solidBg(rank, 3) { if (index == 0) it.accent else it.chipFill }
             line.addView(rank, LinearLayout.LayoutParams(ui.dp(if (index == 0) 38 else 30), ui.dp(30)))
 
@@ -330,14 +343,21 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             val fill = View(act).apply {
                 background = ui.rounded(ThemeManager.shown.accent, 3)
             }
-            val trackWidth = ui.dp(104)
             val ratio = row.second.coerceAtLeast(0).toFloat() / maxCount.toFloat()
             track.addView(fill, android.widget.FrameLayout.LayoutParams(
-                (trackWidth * ratio).toInt().coerceAtLeast(ui.dp(3)),
-                ui.dp(6),
-                Gravity.START
+                0, ui.dp(6), Gravity.START
             ))
-            info.addView(track, LinearLayout.LayoutParams(trackWidth, ui.dp(6)).apply {
+            track.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                val params = fill.layoutParams as android.widget.FrameLayout.LayoutParams
+                val targetWidth = (view.width * ratio).toInt().coerceAtLeast(ui.dp(3))
+                if (params.width != targetWidth) {
+                    params.width = targetWidth
+                    fill.layoutParams = params
+                }
+            }
+            info.addView(track, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(6)
+            ).apply {
                 topMargin = ui.dp(7)
             })
             line.addView(info, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
@@ -349,7 +369,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
             count.addView(ui.label(row.second.toString(), 13f, Role.ACCENT, true).apply {
-                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                typeface = pixelTypeface()
             })
             count.addView(ui.label("PLAYS", 8f, Role.DIM, true).apply {
                 letterSpacing = 0.08f
