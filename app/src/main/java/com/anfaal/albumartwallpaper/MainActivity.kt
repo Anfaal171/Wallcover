@@ -336,11 +336,11 @@ class MainActivity : Activity() {
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 21f
+        heading.textSize = 16f
         heading.typeface = pixelTypeface()
         heading.includeFontPadding = false
         heading.setLineSpacing(0f, 1.02f)
-        heading.setPadding(0, 0, ui.dp(44), 0)
+        heading.setPadding(0, 0, ui.dp(52), 0)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
 
         hero.addView(
             heading,
-            FrameLayout.LayoutParams(ui.WRAP, ui.WRAP)
+            FrameLayout.LayoutParams(ui.MATCH, ui.WRAP)
         )
 
         val sparkle = SparkleView(this)
