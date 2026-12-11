@@ -127,6 +127,12 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend)
     }
 
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
     private fun buildContent(): View {
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -141,8 +147,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
         root.addView(top)
         root.addView(ui.label("THE LISTENING\nARCADE", 28f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = -0.045f
+            typeface = pixelTypeface()
+            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = 0.0f
         })
         root.addView(ui.label("YOUR MUSIC, MAPPED OUT.", 11f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
