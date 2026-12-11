@@ -146,9 +146,12 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = pixelTypeface(); letterSpacing = 0.14f })
         root.addView(top)
-        root.addView(ui.label("THE LISTENING\nARCADE", 20f, Role.TEXT, true).apply {
+        root.addView(ui.label("THE LISTENING\nARCADE", 16f, Role.TEXT, true).apply {
             typeface = pixelTypeface()
-            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = 0.0f
+            includeFontPadding = false
+            maxLines = 2
+            setLineSpacing(0f, 0.96f)
+            setPadding(0, ui.dp(10), 0, ui.dp(5)); letterSpacing = -0.015f
         })
         root.addView(ui.label("YOUR MUSIC, MAPPED OUT.", 11f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
