@@ -369,32 +369,62 @@ class ListeningStatsScreen(
             root.addView(ui.label("Recent tracks will appear here after you listen.", 13f, Role.DIM))
             return
         }
-        rows.forEach { entry ->
+        val dayFormat = java.text.SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+        val timeFormat = java.text.SimpleDateFormat("h:mm a", Locale.getDefault())
+        var previousDay = ""
+        rows.forEachIndexed { index, entry ->
+            val day = dayFormat.format(java.util.Date(entry.startedAt))
+            if (day != previousDay) {
+                root.addView(ui.label(day.uppercase(Locale.getDefault()), 9f, Role.ACCENT, true).apply {
+                    letterSpacing = 0.10f
+                    setPadding(ui.dp(3), ui.dp(13), 0, ui.dp(8))
+                })
+                previousDay = day
+            }
             val card = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
-                ui.glassBg(this, 16)
+                setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
+                ui.glassBg(this, 17)
             }
-            card.addView(ui.label("♫", 18f, Role.ACCENT, true).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(ui.dp(34), ui.dp(38)))
-            val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(10), 0, 0, 0) }
-            details.addView(ui.label(entry.title, 14f, Role.TEXT, true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            val marker = LinearLayout(act).apply {
+                gravity = Gravity.CENTER
+                ui.glassBg(this, 12)
+            }
+            marker.addView(ui.label("♫", 18f, Role.ACCENT, true))
+            card.addView(marker, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)))
+            val details = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(ui.dp(11), 0, 0, 0)
+            }
+            details.addView(ui.label(entry.title.ifBlank { "Unknown track" }, 14f, Role.TEXT, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             })
-            details.addView(ui.label(entry.artist, 12f, Role.DIM).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, ui.dp(2), 0, 0)
+            details.addView(ui.label(entry.artist.ifBlank { "Unknown artist" }, 12f, Role.DIM).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, ui.dp(3), 0, 0)
             })
-            val date = java.text.DateFormat.getDateTimeInstance(
-                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
-            ).format(java.util.Date(entry.startedAt))
-            details.addView(ui.label("$date  ·  ${formatDuration(entry.durationMs)}", 10f, Role.DIM).apply {
-                setPadding(0, ui.dp(5), 0, 0)
-            })
+            if (entry.album.isNotBlank()) {
+                details.addView(ui.label(entry.album, 10f, Role.DIM).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, ui.dp(3), 0, 0)
+                })
+            }
+            val meta = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ui.dp(7), 0, 0)
+            }
+            meta.addView(ui.label(timeFormat.format(java.util.Date(entry.startedAt)), 10f, Role.DIM))
+            meta.addView(ui.label("  ·  ", 10f, Role.DIM))
+            meta.addView(ui.label(formatDuration(entry.durationMs), 10f, Role.ACCENT, true))
+            details.addView(meta)
             card.addView(details, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
             root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
-                bottomMargin = ui.dp(8)
+                bottomMargin = ui.dp(7)
             })
         }
     }
