@@ -28,14 +28,6 @@ object TypographyRenderer {
     private val featRe = Regex("\\s*[\\(\\[]\\s*(feat|ft|with)\\.?[^\\)\\]]*[\\)\\]]", RegexOption.IGNORE_CASE)
     private val suffixRe = Regex("\\s+-\\s+.*(remaster|version|mono|stereo|edit|mix|live).*$", RegexOption.IGNORE_CASE)
 
-    // The one look used for every song: editorial, left aligned, lower part of the screen
-    private val LOOK = Design(
-        TypeStyle.EDITORIAL, "dmserif", "poppins_m",
-        false, true, 0.105f, 0.027f, -0.01f, 0.18f, 0.98f, 3,
-        intArrayOf(0), floatArrayOf(0.70f),
-        0.84f, 1, false, 0f, 0.45f, 0.92f
-    )
-
     // Crop-fills the artwork to the screen. The artwork itself is never modified.
     fun fillFrame(art: Bitmap, w: Int, h: Int): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -65,9 +57,11 @@ object TypographyRenderer {
             try {
                 val pk = key + "|" + w + "x" + h
                 val profile = profiles.get(pk) ?: analyze(frame).also { profiles.put(pk, it) }
-                draw(ctx, frame, profile, clean, artist, cfg)
-                style = LOOK.style
-                fontLabel = Fonts.byId(LOOK.titleFont).label
+                val selectedStyle = StyleSelector.choose(profile, MetaHints.boosts(clean, artist, album))
+                val design = Designer.design(selectedStyle, profile)
+                draw(ctx, frame, profile, clean, artist, cfg, design)
+                style = selectedStyle
+                fontLabel = Fonts.byId(design.titleFont).label
             } catch (t: Throwable) {
                 t.printStackTrace()
             }
@@ -134,15 +128,22 @@ object TypographyRenderer {
         return (c and 0x00FFFFFF) or (min(255, max(0, a0)) shl 24)
     }
 
-    private fun draw(ctx: Context, frame: Bitmap, p: ArtProfile, title: String, artist: String, cfg: TypoConfig) {
+    private fun draw(
+        ctx: Context, frame: Bitmap, p: ArtProfile, title: String, artist: String,
+        cfg: TypoConfig, d: Design
+    ) {
         val w = frame.width.toFloat()
         val h = frame.height.toFloat()
-        val d = LOOK
-        val artistText = artist.uppercase()
+        val titleText = if (d.titleUpper) title.uppercase() else title
+        val artistText = if (d.artistUpper) artist.uppercase() else artist
         val hasArtist = artistText.isNotBlank()
         val margin = 0.08f
         val maxW = (d.widthFrac * w).toInt()
-        val normal = Layout.Alignment.ALIGN_NORMAL
+        val normal = when (d.aligns.firstOrNull() ?: 0) {
+            1 -> Layout.Alignment.ALIGN_CENTER
+            2 -> Layout.Alignment.ALIGN_OPPOSITE
+            else -> Layout.Alignment.ALIGN_NORMAL
+        }
 
         // title: shrink only if it is too long for the allowed lines and width
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -152,7 +153,7 @@ object TypographyRenderer {
         var tSize = d.titleSize * w * scale
         val tMin = tSize * 0.35f
         tp.textSize = tSize
-        var tl = layout(title, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
+        var tl = layout(titleText, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
         while ((tl.lineCount > d.maxLines || widest(tl) > maxW + 1f) && tSize > tMin) {
             tSize *= 0.93f
             tp.textSize = tSize
@@ -176,7 +177,7 @@ object TypographyRenderer {
         val bwRaw = ceil(max(widest(tl), if (hasArtist) min(widest(al), maxW.toFloat()) else 0f)).toInt() + 2
         val bwPx = min(bwRaw, (w * 0.92f).toInt())
 
-        val titleL = layout(title, tp, bwPx, normal, d.lineMult, d.maxLines)
+        val titleL = layout(titleText, tp, bwPx, normal, d.lineMult, d.maxLines)
         val artistL: StaticLayout? = if (hasArtist) layout(artistText, ap, bwPx, normal, 1f, 1) else null
 
         val gapPx = d.gap * tSize
@@ -227,12 +228,19 @@ object TypographyRenderer {
         titleL.draw(canvas)
         canvas.restore()
 
-        // short line between title and artist
-        if (hasRule) {
+        // The selected design controls whether a divider appears.
+        if (hasRule && d.rule != 0) {
             val rp = Paint(Paint.ANTI_ALIAS_FLAG)
             rp.color = withA(colors.title, 0.9f * cfg.opacity.coerceIn(0, 100) / 100f)
             val ry = y0 + titleL.height + gapPx
-            canvas.drawRect(x0, ry, x0 + 0.12f * w, ry + ruleH, rp)
+            val ruleWidth = when (d.rule) {
+                2 -> 0.20f * w
+                3 -> 0.32f * w
+                4 -> 0.16f * w
+                else -> 0.12f * w
+            }
+            canvas.drawRect(x0, ry, x0 + ruleWidth, ry + ruleH, rp)
+            if (d.rule == 4) canvas.drawRect(x0, ry + ruleH * 1.8f, x0 + ruleWidth, ry + ruleH * 2.8f, rp)
         }
 
         // artist
