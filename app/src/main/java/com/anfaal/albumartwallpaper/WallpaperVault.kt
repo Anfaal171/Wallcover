@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.util.LruCache
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -40,6 +41,11 @@ object WallpaperVault {
     private val io = Executors.newSingleThreadExecutor()
     @Volatile private var appContext: Context? = null
     @Volatile private var lastAutoKey = ""
+    private val thumbnailCache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 8L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -141,6 +147,7 @@ object WallpaperVault {
     }
 
     fun delete(context: Context, item: VaultItem) {
+        thumbnailCache.snapshot().keys.filter { it.startsWith("${item.id}:") }.forEach { thumbnailCache.remove(it) }
         item.image.delete()
         File(File(context.filesDir, "wallpaper_vault"), "${item.id}.json").delete()
     }
@@ -149,6 +156,12 @@ object WallpaperVault {
 
     fun loadThumbnail(item: VaultItem, targetSizePx: Int): Bitmap? {
         if (targetSizePx <= 0 || !item.image.exists()) return null
+        val cacheKey = "${item.id}:${item.image.lastModified()}:$targetSizePx"
+        thumbnailCache.get(cacheKey)?.let { cached ->
+            if (!cached.isRecycled) return cached
+            thumbnailCache.remove(cacheKey)
+        }
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(item.image.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -159,13 +172,15 @@ object WallpaperVault {
         ) {
             sampleSize *= 2
         }
-        return BitmapFactory.decodeFile(
+        val thumbnail = BitmapFactory.decodeFile(
             item.image.absolutePath,
             BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
-        )
+        ) ?: return null
+        thumbnailCache.put(cacheKey, thumbnail)
+        return thumbnail
     }
 
     fun reapply(item: VaultItem): Boolean {
