@@ -280,15 +280,32 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             setPadding(0, 0, 0, ui.dp(10))
         })
 
+        // Use a dedicated label + switch row. Android Switch compound text
+        // reserves platform-dependent space and caused the label and thumb to
+        // drift against the card edges on different screen widths.
+        val autoRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(16), 0, ui.dp(14), 0)
+            minimumHeight = ui.dp(56)
+            ui.glassBg(this, 8, true)
+        }
+        val autoLabel = ui.label("AUTO-SAVE NEW WALLPAPERS", 14f, Role.TEXT, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+        }
+        autoRow.addView(autoLabel, LinearLayout.LayoutParams(0, ui.MATCH, 1f))
         val auto = android.widget.Switch(act).apply {
-            text = "AUTO-SAVE NEW WALLPAPERS"
+            text = ""
+            showText = false
             isChecked = WallpaperVault.autoSaveEnabled(act)
             setOnCheckedChangeListener { _, checked -> WallpaperVault.setAutoSave(act, checked) }
         }
-        binder.bind { auto.setTextColor(it.text) }
-        ui.glassBg(auto, 8, true)
-        auto.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
-        root.addView(auto, ui.mw(0, 12))
+        autoRow.addView(auto, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
+            leftMargin = ui.dp(12)
+        })
+        binder.bind { autoLabel.setTextColor(it.text) }
+        root.addView(autoRow, ui.mw(0, 12))
 
         val current = ArtState.now
         val save = ui.label("＋  SAVE CURRENT ARTWORK", 13f, Role.ON_ACCENT, true).apply {
