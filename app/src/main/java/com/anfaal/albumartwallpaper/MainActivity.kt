@@ -495,42 +495,36 @@ class MainActivity : Activity() {
             ui.mw(0, 24)
         )
 
-        val open = LinearLayout(this)
-        open.orientation = LinearLayout.HORIZONTAL
-        open.gravity = Gravity.CENTER_VERTICAL
-        open.setPadding(
-            ui.dp(8), ui.dp(8),
-            ui.dp(8), ui.dp(8)
-        )
-        open.isClickable = true
-        open.setOnClickListener {
-            try {
-                startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("spotify:"))
-                )
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    "Spotify isn't installed",
-                    Toast.LENGTH_SHORT
-                ).show()
+        // Keep the CTA label centred across the full card. The arrow is
+        // anchored independently so it does not push the label off-centre.
+        val open = FrameLayout(this).apply {
+            setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")))
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Spotify isn't installed", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
-        val arrow = ui.label("→", 20f, Role.ON_ACCENT, true)
-        arrow.gravity = Gravity.CENTER
-        ui.circleBg(arrow) { it.accent }
-
-        open.addView(
-            arrow,
-            LinearLayout.LayoutParams(ui.dp(52), ui.dp(52))
-        )
-
-        val openText = ui.label("Open Spotify", 17f, Role.TEXT, true)
-        openText.gravity = Gravity.CENTER
+        val openText = ui.label("Open Spotify", 17f, Role.TEXT, true).apply {
+            gravity = Gravity.CENTER
+        }
         open.addView(
             openText,
-            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
+            FrameLayout.LayoutParams(ui.MATCH, ui.dp(52), Gravity.CENTER)
+        )
+
+        val arrow = ui.label("→", 20f, Role.ON_ACCENT, true).apply {
+            gravity = Gravity.CENTER
+        }
+        ui.circleBg(arrow) { it.accent }
+        open.addView(
+            arrow,
+            FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.START or Gravity.CENTER_VERTICAL)
         )
 
         root.addView(
