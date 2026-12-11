@@ -140,13 +140,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
         root.addView(top)
-        root.addView(ui.label("THE LISTENING\nARCADE", 30f, Role.TEXT, true).apply {
+        root.addView(ui.label("THE LISTENING\nARCADE", 28f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            setPadding(0, ui.dp(14), 0, ui.dp(5)); letterSpacing = -0.035f
+            setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = -0.045f
         })
         root.addView(ui.label("YOUR MUSIC, MAPPED OUT.", 11f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
-            setPadding(0, 0, 0, ui.dp(18))
+            setPadding(0, 0, 0, ui.dp(12))
         })
         val tabs = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -156,7 +156,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         listOf("Hour", "Day", "Week", "Month").forEachIndexed { index, label ->
             val tab = ui.label(label, 12f, Role.TEXT, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(ui.dp(5), ui.dp(12), ui.dp(5), ui.dp(12))
+                setPadding(ui.dp(5), ui.dp(9), ui.dp(5), ui.dp(9))
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
@@ -181,7 +181,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         })
         val hero = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(16))
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(12))
             ui.glassBg(this, 10, true)
         }
         hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
@@ -203,15 +203,15 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         body.addView(ui.label("01  /  LISTENING TREND", 14f, Role.TEXT, true).apply {
             typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
             letterSpacing = 0.015f
-            setPadding(0, ui.dp(24), 0, ui.dp(10))
+            setPadding(0, ui.dp(18), 0, ui.dp(8))
         })
         val chartPanel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(4))
+            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(2))
             ui.glassBg(this, 18)
         }
         chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(118)
         ))
         body.addView(chartPanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP
@@ -242,7 +242,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             val line = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
+                setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
                 ui.glassBg(this, 16)
             }
             line.addView(ui.label("${index + 1}", 13f, Role.ACCENT, true), LinearLayout.LayoutParams(ui.dp(24), ui.WRAP))
@@ -251,7 +251,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             }, LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(8) })
             line.addView(ui.label("${row.second}", 13f, Role.DIM, true))
             root.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP).apply {
-                bottomMargin = ui.dp(7)
+                bottomMargin = ui.dp(5)
             })
         }
     }
