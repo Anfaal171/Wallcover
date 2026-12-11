@@ -147,6 +147,27 @@ object WallpaperVault {
 
     fun load(item: VaultItem): Bitmap? = BitmapFactory.decodeFile(item.image.absolutePath)
 
+    fun loadThumbnail(item: VaultItem, targetSizePx: Int): Bitmap? {
+        if (targetSizePx <= 0 || !item.image.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(item.image.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= targetSizePx &&
+            bounds.outHeight / (sampleSize * 2) >= targetSizePx
+        ) {
+            sampleSize *= 2
+        }
+        return BitmapFactory.decodeFile(
+            item.image.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+        )
+    }
+
     fun reapply(item: VaultItem): Boolean {
         val bitmap = load(item) ?: return false
         ArtState.set(bitmap, item.title, item.artist, item.album)
@@ -307,7 +328,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             }
             val art = ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(BitmapFactory.decodeFile(item.image.absolutePath))
+                setImageBitmap(WallpaperVault.loadThumbnail(item, ui.dp(176)))
             }
             artFrame.addView(art, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
