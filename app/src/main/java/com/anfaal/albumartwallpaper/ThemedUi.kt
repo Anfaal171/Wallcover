@@ -86,7 +86,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
-        val radius = dp(radiusDp.coerceIn(8, 20)).toFloat()
+        val radius = dp(radiusDp.coerceIn(6, 12)).toFloat()
         // Reference direction: solid arcade panels, a crisp navy outline and a
         // visible hard offset shadow instead of a soft floating glass card.
         val shadow = GradientDrawable().apply {
