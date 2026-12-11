@@ -168,7 +168,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 includeFontPadding = false
                 minHeight = ui.dp(42)
                 typeface = ui.font(true)
-                setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10))
+                // Match the pill to the tab rail height. Vertical padding here
+                // made the selected tab spill into the rail's bottom shadow.
+                setPadding(ui.dp(4), 0, ui.dp(4), 0)
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
@@ -268,7 +270,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         addSectionHeading(body, "01", "LISTENING TREND", 18)
         val chartPanel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(2))
+            // Reserve a clean label gutter inside the chart card.
+            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(8))
             ui.glassBg(this, 18)
         }
         chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
@@ -452,7 +455,7 @@ private class TrendBars(
         val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
         val slot = width.toFloat() / values.size
         val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
-        val labelBand = 22f * resources.displayMetrics.scaledDensity
+        val labelBand = 28f * resources.displayMetrics.scaledDensity
         val base = height - labelBand
         val chartTop = height * 0.08f
         paint.style = Paint.Style.STROKE
@@ -485,7 +488,10 @@ private class TrendBars(
                 paint.color = labelColor
                 paint.textSize = 10.5f * resources.displayMetrics.scaledDensity
                 paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(item.first, left + barWidth / 2f, height - 5f, paint)
+                // Keep x-axis labels centred in the reserved band, clear of
+                // the card's lower border and hard offset shadow.
+                val labelBaseline = height - labelBand / 2f + paint.textSize * 0.35f
+                canvas.drawText(item.first, left + barWidth / 2f, labelBaseline, paint)
             }
         }
     }
