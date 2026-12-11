@@ -146,7 +146,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         top.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = pixelTypeface(); letterSpacing = 0.14f })
         root.addView(top)
-        root.addView(ui.label("THE LISTENING\nARCADE", 28f, Role.TEXT, true).apply {
+        root.addView(ui.label("THE LISTENING\nARCADE", 20f, Role.TEXT, true).apply {
             typeface = pixelTypeface()
             setPadding(0, ui.dp(10), 0, ui.dp(3)); letterSpacing = 0.0f
         })
@@ -269,7 +269,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             ui.glassBg(this, 18)
         }
         chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(118)
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(126)
         ))
         body.addView(chartPanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP
