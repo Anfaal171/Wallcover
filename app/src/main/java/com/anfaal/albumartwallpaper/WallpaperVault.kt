@@ -267,10 +267,10 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)))
         header.addView(ui.label("COVERWALL", 11f, Role.DIM, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.14f })
         root.addView(header)
-        root.addView(ui.label("THE VAULT", 25f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.01f;
+        root.addView(ui.label("WALLPAPER VAULT", 25f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.01f;
             setPadding(0, ui.dp(9), 0, ui.dp(3))
         })
-        root.addView(ui.label("YOUR SAVED ARTWORK, READY TO REAPPLY.", 11f, Role.DIM).apply {
+        root.addView(ui.label("YOUR MUSIC ARTWORK COLLECTION.", 11f, Role.DIM).apply {
             setPadding(0, 0, 0, ui.dp(10))
         })
 
