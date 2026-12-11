@@ -71,6 +71,12 @@ class ThemeScreen(
         lockBtn.isEnabled = cfg.dynamic
     }
 
+    private fun pixelTypeface(): android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+
     private fun build(): View {
         val root = LinearLayout(act)
         root.orientation = LinearLayout.VERTICAL
@@ -79,7 +85,7 @@ class ThemeScreen(
             ui.dp(20), ui.dp(28)
         )
 
-        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f }
+        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.08f }
         back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
@@ -88,7 +94,7 @@ class ThemeScreen(
         root.addView(back)
 
         root.addView(
-            ui.label("COLOUR LAB", 26f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }
+            ui.label("THEME OPTIONS", 22f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f }
         )
 
         val sub = ui.label(
@@ -110,7 +116,7 @@ class ThemeScreen(
         ui.glassBg(pal, 10)
 
         pal.addView(
-            ui.label("CURRENT PALETTE", 13f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.03f },
+            ui.label("APP THEME", 13f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -134,9 +140,10 @@ class ThemeScreen(
             }
 
             val lp = LinearLayout.LayoutParams(
-                ui.dp(26), ui.dp(26)
+                ui.dp(28), ui.dp(28)
             )
-            lp.leftMargin = ui.dp(8)
+            lp.leftMargin = ui.dp(7)
+            lp.gravity = Gravity.CENTER_VERTICAL
             pal.addView(dotView, lp)
         }
 
@@ -197,7 +204,7 @@ class ThemeScreen(
         // Appearance, always enabled
         val c2 = card()
         c2.addView(
-            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
+            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         val chipRow = LinearLayout(act)
@@ -215,9 +222,10 @@ class ThemeScreen(
             )
             tv.gravity = Gravity.CENTER
             tv.setPadding(
-                ui.dp(14), ui.dp(8),
-                ui.dp(14), ui.dp(8)
+                ui.dp(4), ui.dp(10),
+                ui.dp(4), ui.dp(10)
             )
+            tv.maxLines = 1
 
             chipViews.add(Pair(m.first, tv))
 
@@ -226,9 +234,9 @@ class ThemeScreen(
             }
 
             val lp = LinearLayout.LayoutParams(
-                ui.WRAP, ui.WRAP
+                0, ui.dp(42), 1f
             )
-            lp.rightMargin = ui.dp(8)
+            lp.rightMargin = ui.dp(6)
             chipRow.addView(tv, lp)
         }
 
@@ -238,7 +246,7 @@ class ThemeScreen(
 
                 cv.second.background = ui.rounded(
                     if (selected) p.accent else p.chipFill,
-                    18
+                    6
                 )
 
                 cv.second.setTextColor(
@@ -269,7 +277,7 @@ class ThemeScreen(
 
         val c3 = card()
         c3.addView(
-            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
+            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         lockHint = ui.label("", 12f, Role.DIM)
@@ -286,7 +294,9 @@ class ThemeScreen(
             ui.dp(18), ui.dp(12),
             ui.dp(18), ui.dp(12)
         )
-        ui.solidBg(lockBtn, 22) { it.accent }
+        lockBtn.minHeight = ui.dp(48)
+        lockBtn.includeFontPadding = false
+        ui.solidBg(lockBtn, 8) { it.accent }
 
         lockBtn.setOnClickListener {
             if (!cfg.dynamic) return@setOnClickListener
@@ -320,7 +330,9 @@ class ThemeScreen(
             ui.dp(20), ui.dp(16),
             ui.dp(20), ui.dp(16)
         )
-        ui.glassBg(restore, 28, true)
+        restore.includeFontPadding = false
+        restore.minHeight = ui.dp(50)
+        ui.glassBg(restore, 6, true)
 
         restore.setOnClickListener {
             ThemeManager.restoreOriginal(act)
