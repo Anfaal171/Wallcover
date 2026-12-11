@@ -401,15 +401,29 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         AlertDialog.Builder(act).setTitle(item.title).setView(image).setPositiveButton("Close", null).show()
     }
 
-    @Suppress("DEPRECATION")
     private fun share(item: VaultItem) {
         try {
-            val bitmap = WallpaperVault.load(item) ?: return
-            val uriText = android.provider.MediaStore.Images.Media.insertImage(act.contentResolver, bitmap, item.title, item.album)
-            if (uriText.isNullOrBlank()) throw IllegalStateException()
+            val shareDir = File(act.cacheDir, "wallpaper_shares")
+            if (!shareDir.exists() && !shareDir.mkdirs()) throw IllegalStateException("Couldn't create share cache")
+
+            // Keep temporary share copies short-lived and out of the public gallery.
+            shareDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24L * 60L * 60L * 1000L }?.forEach { it.delete() }
+
+            val shareFile = File(shareDir, "${item.id}-${UUID.randomUUID()}.png")
+            item.image.inputStream().use { input ->
+                shareFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!shareFile.exists() || shareFile.length() == 0L) throw IllegalStateException("Share copy is empty")
+
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                act,
+                "${act.packageName}.fileprovider",
+                shareFile
+            )
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(uriText))
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(act.contentResolver, item.title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             act.startActivity(Intent.createChooser(intent, "Share wallpaper"))
