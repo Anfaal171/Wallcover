@@ -96,7 +96,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val ph = pw * dm.heightPixels / dm.widthPixels
         preview = ImageView(act)
         preview.scaleType = ImageView.ScaleType.CENTER_CROP
-        ui.glassBg(preview, 8)
+        ui.glassBg(preview, 4)
         preview.outlineProvider = ViewOutlineProvider.BACKGROUND
         preview.clipToOutline = true
         val pl = LinearLayout.LayoutParams(pw, ph)
@@ -106,6 +106,8 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val nav = LinearLayout(act)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
+        nav.clipChildren = false
+        nav.clipToPadding = false
         nav.weightSum = 4f
         val prev = chip("‹ Prev")
         val nxt = chip("Next ›")
@@ -119,9 +121,9 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             sampleIndex++
             renderPreview()
         }
-        nav.addView(prev, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
-        nav.addView(sampleLabel, LinearLayout.LayoutParams(0, ui.dp(42), 2f))
-        nav.addView(nxt, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
+        nav.addView(prev, LinearLayout.LayoutParams(0, ui.dp(44), 1f))
+        nav.addView(sampleLabel, LinearLayout.LayoutParams(0, ui.dp(44), 2f))
+        nav.addView(nxt, LinearLayout.LayoutParams(0, ui.dp(44), 1f))
         root.addView(nav, ui.mw(12, 18))
 
         // on / off
