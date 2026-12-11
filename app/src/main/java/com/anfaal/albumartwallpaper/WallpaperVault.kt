@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -39,6 +41,8 @@ object WallpaperVault {
     private const val PREFS = "wallpaper_vault"
     private const val AUTO_SAVE = "auto_save"
     private val io = Executors.newSingleThreadExecutor()
+    private val thumbnailIo = Executors.newFixedThreadPool(2)
+    private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var appContext: Context? = null
     @Volatile private var lastAutoKey = ""
     private val thumbnailCache = object : LruCache<String, Bitmap>(
@@ -181,6 +185,13 @@ object WallpaperVault {
         ) ?: return null
         thumbnailCache.put(cacheKey, thumbnail)
         return thumbnail
+    }
+
+    fun loadThumbnailAsync(item: VaultItem, targetSizePx: Int, onLoaded: (Bitmap?) -> Unit) {
+        thumbnailIo.execute {
+            val bitmap = loadThumbnail(item, targetSizePx)
+            mainHandler.post { onLoaded(bitmap) }
+        }
     }
 
     fun reapply(item: VaultItem): Boolean {
@@ -343,7 +354,12 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             }
             val art = ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(WallpaperVault.loadThumbnail(item, ui.dp(176)))
+                setBackgroundColor(ThemeManager.shown.chipFill)
+                tag = "${item.id}:${item.image.lastModified()}"
+            }
+            val thumbnailTag = art.tag
+            WallpaperVault.loadThumbnailAsync(item, ui.dp(176)) { bitmap ->
+                if (art.tag == thumbnailTag && bitmap != null) art.setImageBitmap(bitmap)
             }
             artFrame.addView(art, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
