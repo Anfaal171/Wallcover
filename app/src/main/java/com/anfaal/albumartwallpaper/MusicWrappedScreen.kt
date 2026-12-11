@@ -182,7 +182,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val hero = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(12))
-            ui.glassBg(this, 10, true)
+            ui.glassBg(this, 18, true)
         }
         hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
@@ -212,7 +212,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 val tile = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(ui.dp(12), ui.dp(12), ui.dp(10), ui.dp(12))
-                    ui.glassBg(this, 16)
+                    ui.glassBg(this, 18)
                 }
                 tile.addView(ui.label(label, 9f, Role.ACCENT, true).apply {
                     letterSpacing = 0.08f
@@ -301,7 +301,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(8))
-                ui.glassBg(this, 16)
+                ui.glassBg(this, 18)
             }
             val rankLabel = when (index) {
                 0 -> "01 ★"
