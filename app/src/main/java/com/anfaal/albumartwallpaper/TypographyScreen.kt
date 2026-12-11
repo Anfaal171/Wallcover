@@ -67,7 +67,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         return v
     }
 
-    private fun build(): View {
+    private fun pixelTypeface(): android.graphics.Typeface = try {\n        android.graphics.Typeface.createFromAsset(act.assets, "fonts/PressStart2P-Regular.ttf")\n    } catch (_: Exception) {\n        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)\n    }\n\n    private fun build(): View {
         val root = LinearLayout(act)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
@@ -79,8 +79,8 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             onClose()
         }
         root.addView(back)
-        root.addView(ui.label("TYPE STUDIO", 26f, Role.TEXT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = -0.02f })
-        val sub = ui.label("Song title and artist on your wallpaper. Same look for every song.", 14f, Role.DIM)
+        root.addView(ui.label("TYPOGRAPHY", 26f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.02f })
+        val sub = ui.label("Choose a pixel style for the title and artist on your wallpaper.", 14f, Role.DIM)
         sub.setPadding(0, ui.dp(4), 0, ui.dp(14))
         root.addView(sub)
 
