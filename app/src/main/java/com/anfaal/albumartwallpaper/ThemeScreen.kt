@@ -85,7 +85,7 @@ class ThemeScreen(
             ui.dp(20), ui.dp(28)
         )
 
-        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f }
+        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.08f }
         back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
@@ -246,7 +246,7 @@ class ThemeScreen(
 
                 cv.second.background = ui.rounded(
                     if (selected) p.accent else p.chipFill,
-                    18
+                    6
                 )
 
                 cv.second.setTextColor(
@@ -330,7 +330,9 @@ class ThemeScreen(
             ui.dp(20), ui.dp(16),
             ui.dp(20), ui.dp(16)
         )
-        ui.glassBg(restore, 28, true)
+        restore.includeFontPadding = false
+        restore.minHeight = ui.dp(50)
+        ui.glassBg(restore, 6, true)
 
         restore.setOnClickListener {
             ThemeManager.restoreOriginal(act)
