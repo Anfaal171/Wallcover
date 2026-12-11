@@ -157,7 +157,7 @@ object TypographyRenderer {
         while ((tl.lineCount > d.maxLines || widest(tl) > maxW + 1f) && tSize > tMin) {
             tSize *= 0.93f
             tp.textSize = tSize
-            tl = layout(title, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
+            tl = layout(titleText, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
         }
 
         // artist: one line
