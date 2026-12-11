@@ -76,6 +76,7 @@ object WallpaperVault {
 
     fun save(context: Context, bitmap: Bitmap, title: String, artist: String, album: String, automatic: Boolean = false): Boolean {
         var imageFile: File? = null
+        var metaFile: File? = null
         var imageTemp: File? = null
         var metaTemp: File? = null
         return try {
@@ -88,7 +89,7 @@ object WallpaperVault {
             imageFile = File(dir, "$id.png")
             imageTemp = File(dir, "$id.png.tmp")
             metaTemp = File(dir, "$id.json.tmp")
-            val metaFile = File(dir, "$id.json")
+            metaFile = File(dir, "$id.json")
 
             val compressed = FileOutputStream(imageTemp).use {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -119,6 +120,7 @@ object WallpaperVault {
             true
         } catch (_: Exception) {
             imageFile?.delete()
+            metaFile?.delete()
             false
         } finally {
             imageTemp?.delete()
