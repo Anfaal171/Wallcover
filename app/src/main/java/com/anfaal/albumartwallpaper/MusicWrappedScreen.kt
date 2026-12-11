@@ -220,6 +220,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             fun highlight(label: String, value: String, detail: String): View {
                 val tile = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = ui.dp(88)
                     setPadding(ui.dp(12), ui.dp(12), ui.dp(10), ui.dp(12))
                     ui.glassBg(this, 18)
                 }
