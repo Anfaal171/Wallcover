@@ -140,9 +140,10 @@ class ThemeScreen(
             }
 
             val lp = LinearLayout.LayoutParams(
-                ui.dp(26), ui.dp(26)
+                ui.dp(28), ui.dp(28)
             )
-            lp.leftMargin = ui.dp(8)
+            lp.leftMargin = ui.dp(7)
+            lp.gravity = Gravity.CENTER_VERTICAL
             pal.addView(dotView, lp)
         }
 
@@ -293,7 +294,9 @@ class ThemeScreen(
             ui.dp(18), ui.dp(12),
             ui.dp(18), ui.dp(12)
         )
-        ui.solidBg(lockBtn, 22) { it.accent }
+        lockBtn.minHeight = ui.dp(48)
+        lockBtn.includeFontPadding = false
+        ui.solidBg(lockBtn, 8) { it.accent }
 
         lockBtn.setOnClickListener {
             if (!cfg.dynamic) return@setOnClickListener
