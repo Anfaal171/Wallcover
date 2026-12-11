@@ -337,6 +337,7 @@ class MainActivity : Activity() {
         heading.typeface = pixelTypeface()
         heading.includeFontPadding = false
         heading.setLineSpacing(0f, 1.02f)
+        heading.setPadding(0, 0, ui.dp(28), 0)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -361,9 +362,10 @@ class MainActivity : Activity() {
         binder.bind { p -> sparkle.accent = p.accent }
 
         val spl = FrameLayout.LayoutParams(
-            ui.dp(72), ui.dp(72)
+            ui.dp(48), ui.dp(48)
         )
-        spl.gravity = Gravity.TOP or Gravity.END
+        spl.gravity = Gravity.BOTTOM or Gravity.END
+        spl.bottomMargin = ui.dp(2)
         hero.addView(sparkle, spl)
         root.addView(hero, ui.mw(8, 8))
 
@@ -373,7 +375,8 @@ class MainActivity : Activity() {
             Role.DIM
         )
         sub.textSize = 11f
-        sub.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+        sub.typeface = pixelTypeface()
+        sub.includeFontPadding = false
         sub.letterSpacing = 0.025f
         sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(18))
         root.addView(sub)
