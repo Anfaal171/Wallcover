@@ -86,23 +86,26 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
-        val radius = dp(radiusDp.coerceAtMost(3)).toFloat()
+        val radius = dp(radiusDp.coerceIn(8, 32)).toFloat()
         val shadow = GradientDrawable().apply {
-            setColor(if (palette.dark) 0xFF071D31.toInt() else 0xFF24577D.toInt())
+            setColor(withAlpha(if (palette.dark) 0xFF071D31.toInt() else 0xFF24577D.toInt(), 150))
             cornerRadius = radius
         }
-        // Card surfaces must be opaque. Dynamic album palettes intentionally
-        // store translucent glass colours, which cannot be used as solid fills.
-        val panelColor = if (palette.dark) {
-            mixArgb(palette.bgTop, 0xFF172B40.toInt(), 0.38f) or (0xFF shl 24)
+        // Keep the surface translucent so BlurView's sampled backdrop remains visible.
+        val base = if (palette.dark) {
+            mixArgb(palette.bgTop, 0xFF172B40.toInt(), 0.32f)
         } else {
-            mixArgb(palette.bgTop, 0xFFFFFFFF.toInt(), 0.58f) or (0xFF shl 24)
+            mixArgb(palette.bgTop, 0xFFFFFFFF.toInt(), 0.42f)
         }
-        val outline = if (palette.dark) 0xFFB9D8F0.toInt() else 0xFF24577D.toInt()
+        val panelColor = withAlpha(base, if (palette.dark) 178 else 190)
+        val outline = withAlpha(
+            mixArgb(palette.glassStroke, palette.accent, 0.12f),
+            if (palette.dark) 125 else 145
+        )
         val panel = GradientDrawable().apply {
             setColor(panelColor)
             cornerRadius = radius
-            setStroke(dp(2), outline)
+            setStroke(dp(1), outline)
         }
         return LayerDrawable(arrayOf(shadow, panel)).apply {
             setLayerInset(1, 0, 0, 0, dp(if (strong) 9 else 7))
@@ -134,7 +137,12 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
                 radiusDp,
                 strong
             )
+            blur.setOverlayColor(p.glassFill)
         }
+
+        // Blur the backdrop behind this surface. Its child content stays crisp.
+        blur.setupWith(target)
+            .setBlurRadius(if (strong) 22f else 16f)
 
         blur.outlineProvider = ViewOutlineProvider.BACKGROUND
         blur.clipToOutline = true
