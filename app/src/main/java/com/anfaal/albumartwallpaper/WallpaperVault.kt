@@ -57,8 +57,11 @@ object WallpaperVault {
         if (bitmap == null || title.isBlank() || !autoSaveEnabled(ctx)) return
         val key = "$title|$artist|$album"
         if (key == lastAutoKey) return
-        lastAutoKey = key
-        io.execute { save(ctx, bitmap, title, artist, album, true) }
+        io.execute {
+            if (save(ctx, bitmap, title, artist, album, true)) {
+                lastAutoKey = key
+            }
+        }
     }
 
     fun save(context: Context, bitmap: Bitmap, title: String, artist: String, album: String, automatic: Boolean = false): Boolean {
