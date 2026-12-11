@@ -178,7 +178,9 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         positions.forEach { item ->
             val option = chip(item.second)
             option.textSize = 11f
-            option.setPadding(ui.dp(5), ui.dp(9), ui.dp(5), ui.dp(9))
+            option.includeFontPadding = false
+            option.minHeight = ui.dp(40)
+            option.setPadding(ui.dp(7), ui.dp(10), ui.dp(7), ui.dp(10))
             option.maxLines = 1
             option.setOnClickListener {
                 draft = draft.copy(pos = item.first)
@@ -224,8 +226,12 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
 
         val apply = ui.label("Apply to wallpaper", 17f, Role.ON_ACCENT, true)
         apply.gravity = Gravity.CENTER
-        apply.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16))
-        ui.solidBg(apply, 28) { it.accent }
+        apply.minHeight = ui.dp(50)
+        apply.includeFontPadding = false
+        apply.typeface = pixelTypeface()
+        apply.textSize = 14f
+        apply.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+        ui.solidBg(apply, 8) { it.accent }
         apply.setOnClickListener {
             TypoSettings.save(act, draft)
             ArtState.refresh()
