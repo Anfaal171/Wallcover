@@ -531,7 +531,7 @@ class MainActivity : Activity() {
         )
 
         val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(6))
         }
         root.addView(libraryHeading, ui.mw())
