@@ -86,29 +86,27 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         radiusDp: Int,
         strong: Boolean
     ): LayerDrawable {
-        val radius = dp(radiusDp.coerceIn(8, 32)).toFloat()
+        val radius = dp(radiusDp.coerceIn(8, 20)).toFloat()
+        // Reference direction: solid arcade panels, a crisp navy outline and a
+        // visible hard offset shadow instead of a soft floating glass card.
         val shadow = GradientDrawable().apply {
-            setColor(withAlpha(if (palette.dark) 0xFF071D31.toInt() else 0xFF24577D.toInt(), 150))
+            setColor(if (palette.dark) 0xFF07152D.toInt() else 0xFF315B7A.toInt())
             cornerRadius = radius
         }
-        // Keep the surface translucent so BlurView's sampled backdrop remains visible.
         val base = if (palette.dark) {
-            mixArgb(palette.bgTop, 0xFF172B40.toInt(), 0.32f)
+            mixArgb(palette.bgTop, 0xFF172B4D.toInt(), 0.58f)
         } else {
-            mixArgb(palette.bgTop, 0xFFFFFFFF.toInt(), 0.42f)
+            mixArgb(palette.bgTop, 0xFFE8F3FF.toInt(), 0.72f)
         }
-        val panelColor = withAlpha(base, if (palette.dark) 178 else 190)
-        val outline = withAlpha(
-            mixArgb(palette.glassStroke, palette.accent, 0.12f),
-            if (palette.dark) 125 else 145
-        )
+        val panelColor = withAlpha(base, 246)
+        val outline = if (palette.dark) 0xFF101A3A.toInt() else 0xFF18385D.toInt()
         val panel = GradientDrawable().apply {
             setColor(panelColor)
             cornerRadius = radius
-            setStroke(dp(1), outline)
+            setStroke(dp(2), outline)
         }
         return LayerDrawable(arrayOf(shadow, panel)).apply {
-            setLayerInset(1, 0, 0, 0, dp(if (strong) 9 else 7))
+            setLayerInset(1, 0, 0, 0, dp(if (strong) 8 else 6))
         }
     }
 
