@@ -177,7 +177,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 tab.setTextColor(if (selected == index) p.onAccent else p.text)
                 tab.background = if (selected == index) ui.rounded(p.accent, 6) else null
             }
-            tabs.addView(tab, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+            tabs.addView(tab, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
         }
         root.addView(tabs)
         root.addView(renderPeriodData())
