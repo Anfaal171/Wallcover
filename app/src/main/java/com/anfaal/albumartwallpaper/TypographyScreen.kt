@@ -48,7 +48,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val tv = ui.label(text, 13f, Role.TEXT, true)
         tv.gravity = Gravity.CENTER
         tv.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
-        ui.solidBg(tv, 18) { it.chipFill }
+        ui.solidBg(tv, 6) { it.chipFill }
         return tv
     }
 
@@ -78,14 +78,14 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28))
 
-        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD); letterSpacing = 0.08f }
+        val back = ui.label("‹  COVERWALL", 9f, Role.ACCENT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.05f }
         back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
             onClose()
         }
         root.addView(back)
-        root.addView(ui.label("TYPOGRAPHY", 26f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.02f })
+        root.addView(ui.label("TYPOGRAPHY", 18f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.02f })
         val sub = ui.label("Choose a pixel style for the title and artist on your wallpaper.", 14f, Role.DIM)
         sub.setPadding(0, ui.dp(4), 0, ui.dp(14))
         root.addView(sub)
@@ -134,7 +134,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val enRow = LinearLayout(act)
         enRow.orientation = LinearLayout.HORIZONTAL
         enRow.gravity = Gravity.CENTER_VERTICAL
-        enRow.addView(ui.label("SHOW TYPOGRAPHY", 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false },
+        enRow.addView(ui.label("SHOW TYPOGRAPHY", 10f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sw = Switch(act)
         sw.isChecked = draft.enabled
@@ -158,8 +158,8 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val controls = LinearLayout(act)
         controls.orientation = LinearLayout.VERTICAL
         controls.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-        ui.glassBg(controls, 24)
-        controls.addView(ui.label("TEXT POSITION", 14f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false })
+        ui.glassBg(controls, 8)
+        controls.addView(ui.label("TEXT POSITION", 10f, Role.TEXT, true).apply { typeface = pixelTypeface(); includeFontPadding = false })
 
         val positions = listOf("auto" to "Auto", "top" to "Top", "upper" to "Upper", "center" to "Center", "lower" to "Lower", "bottom" to "Bottom")
         val posScroll = HorizontalScrollView(act).apply {
@@ -230,7 +230,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         apply.gravity = Gravity.CENTER
         apply.minHeight = ui.dp(50)
         apply.includeFontPadding = false
-        apply.typeface = pixelTypeface()
+        apply.typeface = ui.font(true)
         apply.textSize = 14f
         apply.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
         ui.solidBg(apply, 8) { it.accent }

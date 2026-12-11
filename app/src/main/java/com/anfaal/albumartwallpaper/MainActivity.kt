@@ -265,7 +265,7 @@ class MainActivity : Activity() {
             isClickable = false
         }
         val mark = ui.label(marker, 18f, Role.ACCENT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            typeface = pixelTypeface()
             gravity = Gravity.CENTER
         }
         content.addView(mark, LinearLayout.LayoutParams(ui.MATCH, ui.dp(26)))
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
             setPadding(0, ui.dp(6), 0, ui.dp(3))
         })
         content.addView(ui.label(subtitle, 11f, Role.DIM).apply { maxLines = 2 })
-        return ui.glassSurface(blurTarget, content, 18, true).apply {
+        return ui.glassSurface(blurTarget, content, 8, true).apply {
             setOnClickListener { action() }
         }
     }
@@ -455,7 +455,7 @@ class MainActivity : Activity() {
         }
 
         root.addView(
-            ui.glassSurface(blurTarget, np, 24),
+            ui.glassSurface(blurTarget, np, 10),
             ui.mw(0, 14)
         )
 

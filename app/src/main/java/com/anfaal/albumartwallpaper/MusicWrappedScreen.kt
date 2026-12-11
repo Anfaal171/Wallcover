@@ -164,13 +164,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 minHeight = ui.dp(42)
-                typeface = pixelTypeface()
+                typeface = ui.font(true)
                 setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10))
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
                 tab.setTextColor(if (selected == index) p.onAccent else p.text)
-                tab.background = if (selected == index) ui.rounded(p.accent, 14) else null
+                tab.background = if (selected == index) ui.rounded(p.accent, 6) else null
             }
             tabs.addView(tab, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         }
@@ -197,7 +197,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             letterSpacing = 0.12f
         })
         hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
-            typeface = pixelTypeface()
+            typeface = ui.font(true)
             setPadding(0, ui.dp(8), 0, ui.dp(4))
         })
         val heroFooter = LinearLayout(act).apply {
@@ -223,7 +223,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = ui.dp(88)
                     setPadding(ui.dp(12), ui.dp(12), ui.dp(10), ui.dp(12))
-                    ui.glassBg(this, 18)
+                    ui.glassBg(this, 8)
                 }
                 tile.addView(ui.label(label, 9f, Role.ACCENT, true).apply {
                     letterSpacing = 0.08f
@@ -301,7 +301,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         })
         if (rows.isEmpty()) {
             root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
-                typeface = pixelTypeface()
+                typeface = ui.font(true)
                 setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4))
             })
             return
@@ -323,7 +323,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             }
             val rank = ui.label(rankLabel, 10f, Role.ON_ACCENT, true).apply {
                 gravity = Gravity.CENTER
-                typeface = pixelTypeface()
+                typeface = ui.font(true)
             }
             rank.includeFontPadding = false
             ui.solidBg(rank, 3) { if (index == 0) it.accent else it.chipFill }

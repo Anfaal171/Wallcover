@@ -85,7 +85,7 @@ class ThemeScreen(
             ui.dp(20), ui.dp(28)
         )
 
-        val back = ui.label("‹  COVERWALL", 12f, Role.ACCENT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.08f }
+        val back = ui.label("‹  COVERWALL", 9f, Role.ACCENT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.08f }
         back.setPadding(0, ui.dp(4), ui.dp(16), ui.dp(10))
         back.setOnClickListener {
             stop()
@@ -94,7 +94,7 @@ class ThemeScreen(
         root.addView(back)
 
         root.addView(
-            ui.label("THEME OPTIONS", 22f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f }
+            ui.label("THEME OPTIONS", 17f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f }
         )
 
         val sub = ui.label(
@@ -116,7 +116,7 @@ class ThemeScreen(
         ui.glassBg(pal, 10)
 
         pal.addView(
-            ui.label("APP THEME", 13f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f },
+            ui.label("APP THEME", 9f, Role.TEXT, true).apply { typeface = pixelTypeface(); letterSpacing = 0.0f },
             LinearLayout.LayoutParams(0, ui.WRAP, 1f)
         )
 
@@ -204,7 +204,7 @@ class ThemeScreen(
         // Appearance, always enabled
         val c2 = card()
         c2.addView(
-            ui.label("APPEARANCE", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
+            ui.label("APPEARANCE", 10f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         val chipRow = LinearLayout(act)
@@ -277,7 +277,7 @@ class ThemeScreen(
 
         val c3 = card()
         c3.addView(
-            ui.label("LOCK THEME", 15f, Role.TEXT, true).apply { typeface = pixelTypeface() }
+            ui.label("LOCK THEME", 10f, Role.TEXT, true).apply { typeface = pixelTypeface() }
         )
 
         lockHint = ui.label("", 12f, Role.DIM)
