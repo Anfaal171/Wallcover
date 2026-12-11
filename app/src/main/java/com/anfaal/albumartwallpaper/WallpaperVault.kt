@@ -291,7 +291,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         root.addView(auto, ui.mw(0, 12))
 
         val current = ArtState.now
-        val save = ui.label("＋  SAVE CURRENT ARTWORK", 13f, Role.ON_ACCENT, true).apply { typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }.apply {
+        val save = ui.label("＋  SAVE CURRENT ARTWORK", 13f, Role.ON_ACCENT, true).apply { typeface = pixelTypeface() }.apply {
             gravity = Gravity.CENTER
             setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11))
             setOnClickListener {
