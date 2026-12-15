@@ -110,13 +110,26 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             arrayOf(period.start.toString(), period.end.toString())
         ).use { if (it.moveToFirst()) plays = it.getInt(0) }
 
-        // Attribute listening time to the hours it actually occupied, not
-        // entirely to the hour in which a track started.
+        // New sessions store each actual playback segment, excluding paused gaps.
         data class SessionSpan(val start: Long, val end: Long)
         val sessions = ArrayList<SessionSpan>()
         db.rawQuery(
-            "SELECT started_at, duration_ms FROM sessions " +
+            "SELECT started_at, duration_ms FROM listening_segments " +
                 "WHERE started_at < ? AND (started_at + duration_ms) > ?",
+            arrayOf(period.end.toString(), period.start.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val start = cursor.getLong(0)
+                val end = start + cursor.getLong(1).coerceAtLeast(0L)
+                if (end > start) sessions.add(SessionSpan(start, end))
+            }
+        }
+        // Legacy rows remain readable after migration. Their duration is
+        // approximated from the original session start, never discarded.
+        db.rawQuery(
+            "SELECT started_at, duration_ms FROM sessions s " +
+                "WHERE started_at < ? AND (started_at + duration_ms) > ? " +
+                "AND NOT EXISTS (SELECT 1 FROM listening_segments x WHERE x.session_id=s.id)",
             arrayOf(period.end.toString(), period.start.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {

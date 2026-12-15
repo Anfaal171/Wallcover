@@ -30,7 +30,7 @@ data class ListeningEntry(
 )
 
 class ListeningDatabase(context: Context) :
-    SQLiteOpenHelper(context, "coverwall_listening.db", null, 2) {
+    SQLiteOpenHelper(context, "coverwall_listening.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -41,12 +41,40 @@ class ListeningDatabase(context: Context) :
         )
         db.execSQL("CREATE INDEX sessions_artist ON sessions(artist)")
         db.execSQL("CREATE INDEX sessions_album ON sessions(album)")
+        createSegments(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE sessions ADD COLUMN genre TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 3) createSegments(db)
+    }
+
+    private fun createSegments(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS listening_segments (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "session_id INTEGER NOT NULL," +
+                "started_at INTEGER NOT NULL," +
+                "duration_ms INTEGER NOT NULL DEFAULT 0," +
+                "UNIQUE(session_id, started_at)," +
+                "FOREIGN KEY(session_id) REFERENCES sessions(id) ON DELETE CASCADE)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS segments_started ON listening_segments(started_at)")
+    }
+
+    @Synchronized
+    fun saveSegment(sessionId: Long, startedAt: Long, durationMs: Long) {
+        if (sessionId < 0 || startedAt <= 0L || durationMs <= 0L) return
+        val values = android.content.ContentValues().apply {
+            put("session_id", sessionId)
+            put("started_at", startedAt)
+            put("duration_ms", durationMs)
+        }
+        writableDatabase.insertWithOnConflict(
+            "listening_segments", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
     }
 
     @Synchronized
@@ -129,6 +157,7 @@ object ListeningTracker {
     private var accumulated = 0L
     private var segmentStartedAt = 0L
     private var rowId = -1L
+    private val pendingSegments = ArrayList<Pair<Long, Long>>()
 
     @Synchronized
     fun update(context: Context, newTitle: String, newArtist: String, newAlbum: String, playing: Boolean, newGenre: String = "") {
@@ -143,6 +172,7 @@ object ListeningTracker {
             startedAt = System.currentTimeMillis()
             accumulated = 0L
             rowId = -1L
+            pendingSegments.clear()
         } else if (genre.isBlank() && newGenre.isNotBlank()) {
             genre = newGenre.trim()
             if (rowId >= 0) {
@@ -156,10 +186,15 @@ object ListeningTracker {
             if (rowId < 0 && total >= QUALIFY_MS) {
                 val db = database ?: ListeningDatabase(context.applicationContext).also { database = it }
                 rowId = db.addSession(title, artist, album, startedAt, total, genre)
+                if (rowId >= 0) {
+                    pendingSegments.forEach { (start, duration) -> db.saveSegment(rowId, start, duration) }
+                    pendingSegments.clear()
+                }
             }
             if (rowId >= 0) {
                 val db = database ?: ListeningDatabase(context.applicationContext).also { database = it }
                 db.updateDuration(rowId, total)
+                db.saveSegment(rowId, segmentStartedAt, System.currentTimeMillis() - segmentStartedAt)
             }
         } else {
             pauseSegment()
@@ -177,17 +212,23 @@ object ListeningTracker {
         startedAt = 0L
         accumulated = 0L
         rowId = -1L
+        pendingSegments.clear()
     }
 
     @Synchronized
     private fun pauseSegment() {
         if (segmentStartedAt != 0L) {
-            accumulated += System.currentTimeMillis() - segmentStartedAt
-            segmentStartedAt = 0L
+            val segmentEnd = System.currentTimeMillis()
+            val segmentDuration = (segmentEnd - segmentStartedAt).coerceAtLeast(0L)
+            accumulated += segmentDuration
             if (rowId >= 0) {
                 val db = database
+                db?.saveSegment(rowId, segmentStartedAt, segmentDuration)
                 db?.updateDuration(rowId, accumulated)
+            } else if (segmentDuration > 0L) {
+                pendingSegments.add(segmentStartedAt to segmentDuration)
             }
+            segmentStartedAt = 0L
         }
     }
 }
