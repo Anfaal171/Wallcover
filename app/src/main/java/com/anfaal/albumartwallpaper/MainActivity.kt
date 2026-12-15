@@ -521,7 +521,12 @@ class MainActivity : Activity() {
         val arrow = ui.label("→", 20f, Role.ON_ACCENT, true).apply {
             gravity = Gravity.CENTER
         }
-        ui.circleBg(arrow) { it.accent }
+        // Use the same squared arcade language as the rest of Coverwall.
+        // Keep the badge colour tied to the active album palette.
+        binder.bind { p ->
+            arrow.background = ui.rounded(p.accent, 10)
+            arrow.setTextColor(p.onAccent)
+        }
         open.addView(
             arrow,
             FrameLayout.LayoutParams(ui.dp(44), ui.dp(44), Gravity.START or Gravity.CENTER_VERTICAL).apply {
