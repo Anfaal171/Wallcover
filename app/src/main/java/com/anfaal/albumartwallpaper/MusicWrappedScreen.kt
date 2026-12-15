@@ -116,7 +116,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         db.rawQuery(
             "SELECT started_at, duration_ms FROM listening_segments " +
                 "WHERE started_at < ? AND (started_at + duration_ms) > ?",
-            arrayOf(period.end.toString(), period.start.toString(), period.end.toString(), period.start.toString())
+            arrayOf(period.end.toString(), period.start.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val start = cursor.getLong(0)
@@ -130,7 +130,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             "SELECT started_at, duration_ms FROM sessions s " +
                 "WHERE started_at < ? AND (started_at + duration_ms) > ? " +
                 "AND NOT EXISTS (SELECT 1 FROM listening_segments x WHERE x.session_id=s.id AND x.started_at < ? AND (x.started_at + x.duration_ms) > ?)",
-            arrayOf(period.end.toString(), period.start.toString())
+            arrayOf(period.end.toString(), period.start.toString(), period.end.toString(), period.start.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val start = cursor.getLong(0)
