@@ -106,9 +106,30 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             return rows
         }
         db.rawQuery(
-            "SELECT COUNT(*), COALESCE(SUM(duration_ms),0) FROM sessions WHERE started_at >= ? AND started_at < ?",
+            "SELECT COUNT(*) FROM sessions WHERE started_at >= ? AND started_at < ?",
             arrayOf(period.start.toString(), period.end.toString())
-        ).use { if (it.moveToFirst()) { plays = it.getInt(0); duration = it.getLong(1) } }
+        ).use { if (it.moveToFirst()) plays = it.getInt(0) }
+
+        // Attribute listening time to the hours it actually occupied, not
+        // entirely to the hour in which a track started.
+        data class SessionSpan(val start: Long, val end: Long)
+        val sessions = ArrayList<SessionSpan>()
+        db.rawQuery(
+            "SELECT started_at, duration_ms FROM sessions " +
+                "WHERE started_at < ? AND (started_at + duration_ms) > ?",
+            arrayOf(period.end.toString(), period.start.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val start = cursor.getLong(0)
+                val end = start + cursor.getLong(1).coerceAtLeast(0L)
+                if (end > start) sessions.add(SessionSpan(start, end))
+            }
+        }
+
+        duration = sessions.sumOf { session ->
+            (minOf(session.end, period.end) - maxOf(session.start, period.start)).coerceAtLeast(0L)
+        }
+
         val trend = period.buckets.map { bucket ->
             val cal = java.util.Calendar.getInstance().apply { timeInMillis = bucket.second }
             when (selected) {
@@ -117,12 +138,12 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 2 -> cal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
                 else -> cal.add(java.util.Calendar.MONTH, 1)
             }
-            var mins = 0L
-            db.rawQuery(
-                "SELECT COALESCE(SUM(duration_ms),0) FROM sessions WHERE started_at >= ? AND started_at < ?",
-                arrayOf(bucket.second.toString(), minOf(cal.timeInMillis, period.end).toString())
-            ).use { if (it.moveToFirst()) mins = it.getLong(0) / 60000L }
-            bucket.first to mins
+            val bucketEnd = minOf(cal.timeInMillis, period.end)
+            val bucketStart = maxOf(bucket.second, period.start)
+            val bucketDuration = sessions.sumOf { session ->
+                (minOf(session.end, bucketEnd) - maxOf(session.start, bucketStart)).coerceAtLeast(0L)
+            }
+            bucket.first to (bucketDuration / 60000L)
         }
         return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend)
     }
