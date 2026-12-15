@@ -110,32 +110,47 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             arrayOf(period.start.toString(), period.end.toString())
         ).use { if (it.moveToFirst()) plays = it.getInt(0) }
 
-        // New sessions store each actual playback segment, excluding paused gaps.
+        // Reconcile the session's cumulative duration with its playback segments.
+        // Segments provide accurate time placement. The session row is the durable
+        // total, so any missing segment duration is restored rather than discarded.
         data class SessionSpan(val start: Long, val end: Long)
         val sessions = ArrayList<SessionSpan>()
+        val segmentsBySession = HashMap<Long, MutableList<SessionSpan>>()
+        val segmentTotals = HashMap<Long, Long>()
+
         db.rawQuery(
-            "SELECT started_at, duration_ms FROM listening_segments " +
-                "WHERE started_at < ? AND (started_at + duration_ms) > ?",
-            arrayOf(period.end.toString(), period.start.toString())
+            "SELECT session_id, started_at, duration_ms FROM listening_segments WHERE duration_ms > 0",
+            null
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val start = cursor.getLong(0)
-                val end = start + cursor.getLong(1).coerceAtLeast(0L)
-                if (end > start) sessions.add(SessionSpan(start, end))
+                val sessionId = cursor.getLong(0)
+                val start = cursor.getLong(1)
+                val duration = cursor.getLong(2).coerceAtLeast(0L)
+                if (duration <= 0L || start <= 0L) continue
+                segmentsBySession.getOrPut(sessionId) { ArrayList() }
+                    .add(SessionSpan(start, start + duration))
+                segmentTotals[sessionId] = (segmentTotals[sessionId] ?: 0L) + duration
             }
         }
-        // Legacy rows remain readable after migration. Their duration is
-        // approximated from the original session start, never discarded.
+
         db.rawQuery(
-            "SELECT started_at, duration_ms FROM sessions s " +
-                "WHERE started_at < ? AND (started_at + duration_ms) > ? " +
-                "AND NOT EXISTS (SELECT 1 FROM listening_segments x WHERE x.session_id=s.id AND x.duration_ms > 0 AND x.started_at < ? AND (x.started_at + x.duration_ms) > ?)",
-            arrayOf(period.end.toString(), period.start.toString(), period.end.toString(), period.start.toString())
+            "SELECT id, started_at, duration_ms FROM sessions",
+            null
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val start = cursor.getLong(0)
-                val end = start + cursor.getLong(1).coerceAtLeast(0L)
-                if (end > start) sessions.add(SessionSpan(start, end))
+                val id = cursor.getLong(0)
+                val sessionStart = cursor.getLong(1)
+                val sessionDuration = cursor.getLong(2).coerceAtLeast(0L)
+                val segments = segmentsBySession[id].orEmpty()
+                sessions.addAll(segments)
+
+                // Recover duration that was recorded in the original session row
+                // but never made it into segment history. This fallback is assigned
+                // from the original start time, and only the missing remainder is used.
+                val missing = (sessionDuration - (segmentTotals[id] ?: 0L)).coerceAtLeast(0L)
+                if (missing > 0L && sessionStart > 0L) {
+                    sessions.add(SessionSpan(sessionStart, sessionStart + missing))
+                }
             }
         }
 
