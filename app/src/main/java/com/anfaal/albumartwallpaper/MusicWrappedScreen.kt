@@ -26,7 +26,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var scroll: ScrollView? = null
     private var refreshTask: Runnable? = null
-    private var selected = 1
+    private var selected = 0
 
     override fun attach() { binder.attach(); startRefresh() }
     override fun detach() { stopRefresh(); binder.detach() }
@@ -47,49 +47,44 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
 
     private fun periods(): List<WrappedPeriod> {
         val now = System.currentTimeMillis()
-        val current = java.util.Calendar.getInstance().apply { timeInMillis = now }
         fun floor(calendar: java.util.Calendar) {
             calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
             calendar.set(java.util.Calendar.MINUTE, 0)
             calendar.set(java.util.Calendar.SECOND, 0)
             calendar.set(java.util.Calendar.MILLISECOND, 0)
         }
-        val hourStart = java.util.Calendar.getInstance().apply {
-            timeInMillis = now
-            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-            add(java.util.Calendar.HOUR_OF_DAY, -23)
-        }
         val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; floor(this) }
         val weekStart = java.util.Calendar.getInstance().apply {
-            timeInMillis = now; floor(this); set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek)
+            timeInMillis = now
+            floor(this)
+            set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek)
         }
         val monthStart = java.util.Calendar.getInstance().apply {
-            timeInMillis = now; floor(this); set(java.util.Calendar.DAY_OF_MONTH, 1)
+            timeInMillis = now
+            floor(this)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
         }
         fun make(index: Int, anchor: java.util.Calendar, count: Int, pattern: String): WrappedPeriod {
             val buckets = (0 until count).map { n ->
                 val bucket = (anchor.clone() as java.util.Calendar)
                 when (index) {
-                    0 -> bucket.add(java.util.Calendar.HOUR_OF_DAY, n)
-                    1 -> bucket.add(java.util.Calendar.DAY_OF_YEAR, n - count + 1)
-                    2 -> bucket.add(java.util.Calendar.WEEK_OF_YEAR, n - count + 1)
+                    0 -> bucket.add(java.util.Calendar.DAY_OF_YEAR, n - count + 1)
+                    1 -> bucket.add(java.util.Calendar.WEEK_OF_YEAR, n - count + 1)
                     else -> bucket.add(java.util.Calendar.MONTH, n - count + 1)
                 }
                 SimpleDateFormat(pattern, Locale.getDefault()).format(Date(bucket.timeInMillis)) to bucket.timeInMillis
             }
             val start = when (index) {
-                0 -> hourStart.timeInMillis
-                1 -> dayStart.timeInMillis
-                2 -> weekStart.timeInMillis
+                0 -> dayStart.timeInMillis
+                1 -> weekStart.timeInMillis
                 else -> monthStart.timeInMillis
             }
-            return WrappedPeriod(listOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY")[index], start, now, buckets)
+            return WrappedPeriod(listOf("DAILY", "WEEKLY", "MONTHLY")[index], start, now, buckets)
         }
         return listOf(
-            make(0, hourStart, 24, "ha"),
-            make(1, dayStart, 7, "EEE"),
-            make(2, weekStart, 8, "'Wk' w"),
-            make(3, monthStart, 6, "MMM")
+            make(0, dayStart, 7, "EEE"),
+            make(1, weekStart, 8, "'Wk' w"),
+            make(2, monthStart, 6, "MMM")
         )
     }
 
@@ -161,9 +156,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val trend = period.buckets.map { bucket ->
             val cal = java.util.Calendar.getInstance().apply { timeInMillis = bucket.second }
             when (selected) {
-                0 -> cal.add(java.util.Calendar.HOUR_OF_DAY, 1)
-                1 -> cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                2 -> cal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
+                0 -> cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                1 -> cal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
                 else -> cal.add(java.util.Calendar.MONTH, 1)
             }
             val bucketEnd = minOf(cal.timeInMillis, period.end)
@@ -211,7 +205,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
             ui.glassBg(this, 18, true)
         }
-        listOf("Hour", "Day", "Week", "Month").forEachIndexed { index, label ->
+        listOf("Day", "Week", "Month").forEachIndexed { index, label ->
             val tab = ui.label(label, 12f, Role.TEXT, true).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
@@ -528,9 +522,8 @@ private class TrendBars(
             canvas.drawRoundRect(RectF(left, base - barHeight, left + barWidth, base), radius, radius, paint)
 
             val showLabel = when (periodType) {
-                0 -> index % 6 == 0
-                1 -> true
-                2 -> index % 2 == 0
+                0 -> true
+                1 -> index % 2 == 0
                 else -> true
             }
             if (showLabel) {
