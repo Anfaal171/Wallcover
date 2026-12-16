@@ -214,6 +214,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 // Match the pill to the tab rail height. Vertical padding here
                 // made the selected tab spill into the rail's bottom shadow.
                 setPadding(ui.dp(4), 0, ui.dp(4), 0)
+                ui.pressFeedback(this)
                 setOnClickListener { selected = index; refreshContent() }
             }
             binder.bind { p ->
@@ -445,7 +446,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val page = scroll ?: return
         val y = page.scrollY
         page.removeAllViews()
-        page.addView(buildContent())
+        val content = buildContent()
+        page.addView(content)
+        ui.enterPage(content)
         page.post { page.scrollTo(0, y) }
     }
 
