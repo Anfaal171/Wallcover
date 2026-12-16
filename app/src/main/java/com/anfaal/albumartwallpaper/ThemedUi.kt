@@ -112,6 +112,39 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
 
     // Creates a transparent blurred glass surface.
     // Content placed inside the surface remains sharp.
+    fun pressFeedback(view: View) {
+        view.isHapticFeedbackEnabled = true
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    v.animate().cancel()
+                    v.animate().scaleX(0.975f).scaleY(0.975f)
+                        .setDuration(90L).setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.animate().cancel()
+                    v.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(150L).setInterpolator(android.view.animation.OvershootInterpolator(1.15f))
+                        .start()
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    fun enterPage(view: View) {
+        view.alpha = 0f
+        view.translationY = dp(12).toFloat()
+        view.animate().alpha(1f).translationY(0f)
+            .setDuration(240L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
     fun glassSurface(
         target: BlurTarget,
         content: View,
@@ -120,6 +153,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     ): BlurView {
 
         val blur = BlurView(ctx)
+        pressFeedback(blur)
 
         blur.addView(
             content,
