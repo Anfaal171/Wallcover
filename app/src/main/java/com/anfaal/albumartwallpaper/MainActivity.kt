@@ -739,13 +739,15 @@ class MainActivity : Activity() {
     private fun openScreen(s: SubScreen) {
         screen?.stop()
         screen = s
-        setContentView(s.view())
+        val page = s.view()
+        setContentView(page)
+        ui.enterPage(page)
     }
 
     private fun showHome() {
         screen?.stop()
         screen = null
-        homeView?.let { setContentView(it) }
+        homeView?.let { setContentView(it); ui.enterPage(it) }
         refresh()
     }
 
