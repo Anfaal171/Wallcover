@@ -148,38 +148,25 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
             if (view.width <= 0 || view.height <= 0) {
                 view.alpha = 1f
                 view.translationY = 0f
+                view.scaleX = 1f
+                view.scaleY = 1f
                 return@post
             }
 
-            // Keep the page readable throughout. Motion is applied to the existing
-            // screen and its children only, with no opaque overlay or blank reveal.
-            view.alpha = 0.96f
-            view.translationY = dp(14).toFloat()
-            view.scaleX = 0.995f
-            view.scaleY = 0.995f
+            // Keep every child fully visible. Only the page container moves,
+            // avoiding staggered alpha changes that can make screens look blank.
+            view.alpha = 1f
+            view.translationY = dp(8).toFloat()
+            view.scaleX = 0.998f
+            view.scaleY = 0.998f
             view.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(280L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                .setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
                 .start()
-
-            // Existing content enters in a short, controlled stagger.
-            val group = findStaggerGroup(view)
-            if (group != null) {
-                group.childrenForMotion().forEachIndexed { index, child ->
-                    child.animate().cancel()
-                    child.alpha = 0f
-                    child.translationY = dp(12).toFloat()
-                    child.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(index * 22L)
-                        .setDuration(240L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
-                        .start()
-                }
-            }
         }
     }
 
