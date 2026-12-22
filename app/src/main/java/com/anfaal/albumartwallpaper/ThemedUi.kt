@@ -145,74 +145,38 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     fun enterPage(view: View) {
         view.animate().cancel()
         view.post {
-            val w = view.width
-            val h = view.height
-            if (w <= 0 || h <= 0) {
+            if (view.width <= 0 || view.height <= 0) {
                 view.alpha = 1f
+                view.translationY = 0f
                 return@post
             }
 
-            // Bold top-to-bottom clipped reveal. The screen itself is unchanged.
-            view.clipBounds = Rect(0, 0, w, 0)
-            view.scaleX = 0.985f
-            view.scaleY = 0.985f
-            view.animate().scaleX(1f).scaleY(1f)
-                .setDuration(560L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(0.72f))
+            // Keep the page readable throughout. Motion is applied to the existing
+            // screen and its children only, with no opaque overlay or blank reveal.
+            view.alpha = 0.96f
+            view.translationY = dp(14).toFloat()
+            view.scaleX = 0.995f
+            view.scaleY = 0.995f
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(280L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
                 .start()
 
-            val reveal = ValueAnimator.ofInt(0, h).apply {
-                duration = 520L
-                interpolator = android.view.animation.DecelerateInterpolator(1.35f)
-                addUpdateListener { animator ->
-                    val bottom = (animator.animatedValue as Int).coerceIn(0, h)
-                    view.clipBounds = Rect(0, 0, w, bottom)
-                }
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                        view.clipBounds = null
-                    }
-                    override fun onAnimationCancel(animation: android.animation.Animator) {
-                        view.clipBounds = null
-                    }
-                })
-            }
-            reveal.start()
-
-            // A wide accent panel sweeps across the new page, echoing the reference.
-            val wipeColor = ThemeManager.shown.accent
-            val wipe = ColorDrawable(wipeColor)
-            val overlay = view.overlay
-            val bandWidth = (w * 0.48f).toInt().coerceAtLeast(dp(72))
-            overlay.add(wipe)
-            ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 560L
-                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-                addUpdateListener { animator ->
-                    val progress = animator.animatedValue as Float
-                    val left = (-bandWidth + (w + bandWidth * 2) * progress).toInt()
-                    wipe.color = wipeColor
-                    wipe.alpha = if (progress < 0.72f) 220 else (220 * (1f - (progress - 0.72f) / 0.28f)).toInt().coerceIn(0, 220)
-                    wipe.setBounds(left, 0, left + bandWidth, h)
-                }
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) { overlay.remove(wipe) }
-                    override fun onAnimationCancel(animation: android.animation.Animator) { overlay.remove(wipe) }
-                })
-                start()
-            }
-
-            // Stagger the existing content views. No layout or styling is modified.
+            // Existing content enters in a short, controlled stagger.
             val group = findStaggerGroup(view)
             if (group != null) {
                 group.childrenForMotion().forEachIndexed { index, child ->
                     child.animate().cancel()
                     child.alpha = 0f
-                    child.translationY = dp(26).toFloat()
+                    child.translationY = dp(12).toFloat()
                     child.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(index * 34L)
-                        .setDuration(390L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
+                        .setStartDelay(index * 22L)
+                        .setDuration(240L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
                         .start()
                 }
             }
