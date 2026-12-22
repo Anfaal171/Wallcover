@@ -224,7 +224,12 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             tabs.addView(tab, LinearLayout.LayoutParams(0, ui.dp(42), 1f))
         }
         root.addView(tabs)
-        root.addView(renderPeriodData())
+        val periodHost = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "wrapped_period_host"
+            addView(renderPeriodData())
+        }
+        root.addView(periodHost)
         return root
     }
 
@@ -442,13 +447,29 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         }
     }
 
-    private fun refreshContent() {
+    private var lastRenderedPeriod = selected
+
+    private fun refreshContent(animatePeriod: Boolean = true) {
         val page = scroll ?: return
         val y = page.scrollY
         page.removeAllViews()
         val content = buildContent()
         page.addView(content)
-        ui.enterPage(content)
+
+        // Move only the report panel. Keep the page header and tab rail steady.
+        val periodHost = content.findViewWithTag("wrapped_period_host")
+        if (animatePeriod && periodHost != null) {
+            val direction = if (selected >= lastRenderedPeriod) 1f else -1f
+            periodHost.alpha = 0.72f
+            periodHost.translationX = ui.dp(24).toFloat() * direction
+            periodHost.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(260L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+        }
+        lastRenderedPeriod = selected
         page.post { page.scrollTo(0, y) }
     }
 
@@ -457,7 +478,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val task = object : Runnable {
             override fun run() {
                 val page = scroll
-                if (page != null && page.isShown) refreshContent()
+                if (page != null && page.isShown) refreshContent(animatePeriod = false)
                 handler.postDelayed(this, 15000)
             }
         }
