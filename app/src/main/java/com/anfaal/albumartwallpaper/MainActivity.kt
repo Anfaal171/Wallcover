@@ -109,6 +109,7 @@ class MainActivity : Activity() {
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
     private var hasNowPlaying = false
+    private var lastRenderedTrack = ""
 
     private val tiles = mutableListOf<Tile>()
     private var homeView: View? = null
@@ -759,19 +760,51 @@ class MainActivity : Activity() {
     private fun updateNowPlaying() {
         val n = ArtState.now
         val a = n.art
+        val trackKey = if (a != null && n.title.isNotBlank()) {
+            "${n.title}|${n.artist}"
+        } else {
+            "idle"
+        }
+        val trackChanged = trackKey != lastRenderedTrack
+        lastRenderedTrack = trackKey
 
         hasNowPlaying = a != null && n.title.isNotBlank()
-        if (hasNowPlaying) {
-            cover.setImageBitmap(a)
-            npTitle.text = n.title
-            npArtist.text = n.artist.ifBlank { "Unknown artist" }
-            npStatus.text = "LIVE"
-        } else {
+        if (trackChanged) {
+            cover.animate().cancel()
+            cover.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
+                .setDuration(110L)
+                .withEndAction {
+                    if (hasNowPlaying) cover.setImageBitmap(a)
+                    else cover.setImageDrawable(null)
+                    cover.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setDuration(190L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                }.start()
+
+            listOf(npTitle, npArtist).forEach { label ->
+                label.animate().cancel()
+                label.animate().alpha(0f).translationY(ui.dp(4).toFloat())
+                    .setDuration(100L)
+                    .withEndAction {
+                        if (label === npTitle) {
+                            label.text = if (hasNowPlaying) n.title else "Nothing playing"
+                        } else {
+                            label.text = if (hasNowPlaying) n.artist.ifBlank { "Unknown artist" }
+                            else "Play a song on Spotify"
+                        }
+                        label.animate().alpha(1f).translationY(0f)
+                            .setDuration(180L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .start()
+                    }.start()
+            }
+        } else if (!hasNowPlaying) {
             cover.setImageDrawable(null)
             npTitle.text = "Nothing playing"
             npArtist.text = "Play a song on Spotify"
-            npStatus.text = "IDLE"
         }
+        npStatus.text = if (hasNowPlaying) "LIVE" else "IDLE"
         binder.reapply()
     }
 
