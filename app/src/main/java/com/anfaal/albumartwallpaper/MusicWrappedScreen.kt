@@ -457,7 +457,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         page.addView(content)
 
         // Move only the report panel. Keep the page header and tab rail steady.
-        val periodHost = content.findViewWithTag("wrapped_period_host")
+        val periodHost = content.findViewWithTag<android.view.View>("wrapped_period_host")
         if (animatePeriod && periodHost != null) {
             val direction = if (selected >= lastRenderedPeriod) 1f else -1f
             periodHost.alpha = 0.72f
