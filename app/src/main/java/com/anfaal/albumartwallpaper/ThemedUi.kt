@@ -180,8 +180,7 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
             reveal.start()
 
             // A wide accent panel sweeps across the new page, echoing the reference.
-            var wipeColor = 0xFFFF8FCB.toInt()
-            binder.bind { palette -> wipeColor = palette.accent }
+            val wipeColor = ThemeManager.shown.accent
             val wipe = ColorDrawable(wipeColor)
             val overlay = view.overlay
             val bandWidth = (w * 0.48f).toInt().coerceAtLeast(dp(72))
