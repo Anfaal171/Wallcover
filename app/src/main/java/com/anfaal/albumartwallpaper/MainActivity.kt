@@ -332,23 +332,24 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, ui.dp(12))
         }
-        val brandMark = ImageView(this).apply {
-            setImageResource(R.drawable.coverwall_brand_icon)
-            contentDescription = "Coverwall logo"
+        // The custom C is the first character of the wordmark: C + "overwall".
+        val brandInitial = ImageView(this).apply {
+            setImageResource(R.drawable.coverwall_initial_c)
+            contentDescription = null
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         brandRow.addView(
-            brandMark,
-            LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply {
-                rightMargin = ui.dp(10)
+            brandInitial,
+            LinearLayout.LayoutParams(ui.dp(48), ui.dp(46)).apply {
+                rightMargin = ui.dp(1)
             }
         )
         val brandName = TextView(this).apply {
-            text = "Coverwall"
-            textSize = 24f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            text = "overwall"
+            textSize = 25f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             includeFontPadding = false
-            letterSpacing = -0.025f
+            letterSpacing = -0.035f
             setPadding(0, 0, 0, ui.dp(1))
         }
         binder.bind { p -> brandName.setTextColor(p.text) }
