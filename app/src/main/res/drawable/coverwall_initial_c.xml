@@ -4,9 +4,11 @@
     android:height="46dp"
     android:viewportWidth="108"
     android:viewportHeight="104">
-    <path android:fillColor="#8B20F5" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z" android:translateX="-3" android:translateY="3"/>
-    <path android:fillColor="#F32291" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z" android:translateX="-1" android:translateY="1"/>
-    <path android:fillColor="#FFF0DC" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z"/>
-    <path android:fillColor="#FFF0DC" android:pathData="M80,10h13v13h-13zM73,23h13v13h-13zM67,35h8v8h-8z"/>
+    <!-- Strong, visible offset layers inspired by the approved mark. -->
+    <path android:fillColor="#7B19E8" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z" android:translateX="-7" android:translateY="7"/>
+    <path android:fillColor="#F02091" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z" android:translateX="-3" android:translateY="3"/>
+    <!-- Dark C keeps the mark legible on Coverwall's light home background. -->
+    <path android:fillColor="#111820" android:pathData="M78,18h-31c-19,0 -33,14 -33,34v14c0,20 14,34 34,34h30l8,-9v-13h-14v8h-23c-13,0 -21,-8 -21,-20v-14c0,-12 8,-20 21,-20h23v7h14v-13z"/>
+    <path android:fillColor="#111820" android:pathData="M80,10h13v13h-13zM73,23h13v13h-13zM67,35h8v8h-8z"/>
     <path android:fillColor="#D7FF00" android:pathData="M39,53h4v5h-4zM46,49h5v13h-5zM54,44h5v23h-5zM62,38h6v35h-6zM71,47h5v17h-5zM79,51h4v9h-4z"/>
 </vector>
