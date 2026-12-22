@@ -153,19 +153,19 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
                 return@post
             }
 
-            // Keep every child fully visible. Only the page container moves,
-            // avoiding staggered alpha changes that can make screens look blank.
+            // A clearly visible page lift, while keeping every screen element
+            // fully opaque so navigation never flashes blank.
             view.alpha = 1f
-            view.translationY = dp(8).toFloat()
-            view.scaleX = 0.998f
-            view.scaleY = 0.998f
+            view.translationY = dp(22).toFloat()
+            view.scaleX = 0.975f
+            view.scaleY = 0.975f
             view.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(220L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
+                .setDuration(320L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
                 .start()
         }
     }
