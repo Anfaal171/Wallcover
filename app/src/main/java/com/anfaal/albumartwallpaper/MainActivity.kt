@@ -327,13 +327,33 @@ class MainActivity : Activity() {
             ui.dp(20), ui.dp(28)
         )
 
-        val arcadeTag = ui.label("♥  COVERWALL  /  PLAYER 01", 10f, Role.ACCENT, true).apply {
-            typeface = pixelTypeface()
-            includeFontPadding = false
-            letterSpacing = 0.08f
-            setPadding(ui.dp(2), 0, 0, ui.dp(8))
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, ui.dp(12))
         }
-        root.addView(arcadeTag, ui.mw())
+        val brandMark = ImageView(this).apply {
+            setImageResource(R.drawable.coverwall_brand_icon)
+            contentDescription = "Coverwall logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        brandRow.addView(
+            brandMark,
+            LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply {
+                rightMargin = ui.dp(10)
+            }
+        )
+        val brandName = TextView(this).apply {
+            text = "Coverwall"
+            textSize = 24f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            includeFontPadding = false
+            letterSpacing = -0.025f
+            setPadding(0, 0, 0, ui.dp(1))
+        }
+        binder.bind { p -> brandName.setTextColor(p.text) }
+        brandRow.addView(brandName)
+        root.addView(brandRow, ui.mw())
 
         val hero = FrameLayout(this)
         val heading = TextView(this)
