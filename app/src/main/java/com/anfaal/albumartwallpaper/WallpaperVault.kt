@@ -506,8 +506,25 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             setImageBitmap(WallpaperVault.load(item))
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
+            alpha = 0f
+            scaleX = 0.94f
+            scaleY = 0.94f
         }
-        AlertDialog.Builder(act).setTitle(item.title).setView(image).setPositiveButton("Close", null).show()
+        val dialog = AlertDialog.Builder(act)
+            .setTitle(item.title)
+            .setView(image)
+            .setPositiveButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            image.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(280L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                .start()
+        }
+        dialog.show()
     }
 
     private fun share(item: VaultItem) {
