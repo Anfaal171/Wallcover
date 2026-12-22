@@ -72,6 +72,8 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         binder.bind {
             tv.setTextColor(Role.color(role, it))
         }
+        // Any label that later becomes clickable gets the same tactile response.
+        pressFeedback(tv)
 
         return tv
     }
@@ -137,11 +139,18 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
     }
 
     fun enterPage(view: View) {
+        view.animate().cancel()
         view.alpha = 0f
-        view.translationY = dp(12).toFloat()
-        view.animate().alpha(1f).translationY(0f)
-            .setDuration(240L)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
+        view.translationY = dp(22).toFloat()
+        view.scaleX = 0.985f
+        view.scaleY = 0.985f
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(360L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
             .start()
     }
 
@@ -201,6 +210,8 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         v.outlineProvider = ViewOutlineProvider.BACKGROUND
         v.clipToOutline = true
         v.elevation = 0f
+        // Covers clickable custom cards built with a regular View/LinearLayout.
+        pressFeedback(v)
     }
 
     fun solidBg(
