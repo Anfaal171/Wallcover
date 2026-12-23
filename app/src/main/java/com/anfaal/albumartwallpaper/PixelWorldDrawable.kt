@@ -11,11 +11,10 @@ import android.os.SystemClock
 /** Calm pixel-sky backdrop. Content panels stay readable while the palette changes. */
 class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
     private val paint = Paint().apply { isAntiAlias = false }
-    private val cell = 6f
     private var running = false
     private val startMs = SystemClock.uptimeMillis()
 
-    // ~12.5 fps keeps ultra-slow pixel cloud drift smooth while keeping BlurView overhead minimal.
+    // ~30 fps keeps drifting pixel clouds silky smooth while pausing completely when hidden.
     private val tick = object : Runnable {
         override fun run() {
             if (!running || !isVisible || callback == null) {
@@ -23,14 +22,14 @@ class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
                 return
             }
             invalidateSelf()
-            scheduleSelf(this, SystemClock.uptimeMillis() + 80L)
+            scheduleSelf(this, SystemClock.uptimeMillis() + 33L)
         }
     }
 
     private fun startDriftIfNeeded() {
         if (!running && isVisible && callback != null) {
             running = true
-            scheduleSelf(tick, SystemClock.uptimeMillis() + 80L)
+            scheduleSelf(tick, SystemClock.uptimeMillis() + 33L)
         }
     }
 
@@ -45,6 +44,22 @@ class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
         val changed = super.setVisible(visible, restart)
         if (visible) startDriftIfNeeded() else stopDrift()
         return changed
+    }
+
+    private fun cloudColor(p: AppPalette): Int {
+        if (p.dark) return 0x66B8D4FF
+        val r = (p.bgTop shr 16) and 255
+        val g = (p.bgTop shr 8) and 255
+        val b = p.bgTop and 255
+        val brightness = (r + g + b) / 3
+        // On near-white light backgrounds pure white clouds vanish; gently shade
+        // them with the palette's own sky tone so the drift stays clearly visible.
+        return if (brightness > 232) {
+            val tinted = mixArgb(p.bgBottom, p.accent, 0.16f)
+            (tinted and 0x00FFFFFF) or 0x4D000000
+        } else {
+            0xCCF8FCFF.toInt()
+        }
     }
 
     override fun draw(canvas: Canvas) {
@@ -65,30 +80,33 @@ class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
         canvas.drawRect(b, paint)
         paint.shader = null
 
-        val cloud = if (palette.dark) 0xFF9CB9E8.toInt() else 0xFFF8FCFF.toInt()
-        fun pixels(x: Float, y: Float, rows: List<String>) {
+        val cloud = cloudColor(palette)
+        fun pixels(x: Float, y: Float, cellSize: Float, rows: List<String>) {
             paint.color = cloud
             rows.forEachIndexed { iy, row ->
                 row.forEachIndexed { ix, bit ->
                     if (bit == '1') {
-                        val left = x + ix * cell
-                        val top = y + iy * cell
-                        canvas.drawRect(left, top, left + cell, top + cell, paint)
+                        val left = x + ix * cellSize
+                        val top = y + iy * cellSize
+                        canvas.drawRect(left, top, left + cellSize, top + cellSize, paint)
                     }
                 }
             }
         }
-        fun wrapX(baseFrac: Float, speedPxPerSec: Float, widthPx: Float): Float {
+        fun wrapX(baseFrac: Float, speedFracPerSec: Float, widthPx: Float): Float {
             val span = w + widthPx * 2f
-            val raw = (baseFrac * w + elapsedSec * speedPxPerSec) % span
+            val raw = (baseFrac * w + elapsedSec * (w * speedFracPerSec)) % span
             return (if (raw < 0f) raw + span else raw) - widthPx
         }
+        val baseCell = (w / 56f).coerceIn(10f, 26f)
         val cloudShape = listOf("0011100", "0111110", "1111111", "1111111")
         val smallCloud = listOf("0011100", "0111110", "1111111")
-        val cloudW = 7 * cell
-        pixels(wrapX(0.08f, 4.5f, cloudW), h * 0.055f, cloudShape)
-        pixels(wrapX(0.72f, 3.0f, cloudW), h * 0.12f, cloudShape)
-        pixels(wrapX(0.43f, 6.0f, cloudW), h * 0.025f, smallCloud)
+        val medCell = baseCell
+        val bigCell = baseCell * 1.25f
+        val smlCell = baseCell * 0.85f
+        pixels(wrapX(0.08f, 0.055f, 7 * medCell), h * 0.065f, medCell, cloudShape)
+        pixels(wrapX(0.70f, 0.038f, 7 * bigCell), h * 0.135f, bigCell, cloudShape)
+        pixels(wrapX(0.42f, 0.075f, 7 * smlCell), h * 0.028f, smlCell, smallCloud)
     }
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }

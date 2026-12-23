@@ -47,7 +47,7 @@ class SparkleView(context: Context) : View(context) {
         super.onAttachedToWindow()
         if (twinkle == null) {
             twinkle = android.animation.ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
-                duration = 3200L
+                duration = 1800L
                 repeatCount = android.animation.ValueAnimator.INFINITE
                 interpolator = android.view.animation.LinearInterpolator()
                 addUpdateListener {
@@ -89,8 +89,8 @@ class SparkleView(context: Context) : View(context) {
         )
         fun pixelStar(cx: Float, cy: Float, baseScale: Float, offset: Float, color: Int) {
             val wave = ((kotlin.math.sin((phase + offset).toDouble()) + 1.0) * 0.5).toFloat()
-            val scale = baseScale * (0.86f + 0.18f * wave)
-            val alpha = (180 + (75 * wave)).toInt().coerceIn(0, 255)
+            val scale = baseScale * (0.76f + 0.40f * wave)
+            val alpha = (135 + (120 * wave)).toInt().coerceIn(0, 255)
             paint.style = Paint.Style.FILL
             paint.color = (color and 0x00FFFFFF) or (alpha shl 24)
             val unit = cell * scale
