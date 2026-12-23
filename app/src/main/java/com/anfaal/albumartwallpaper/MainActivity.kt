@@ -220,7 +220,6 @@ class HeroArtView(context: Context) : View(context) {
     }
 
     private fun drawCoverBitmap(canvas: Canvas, bmp: Bitmap, w: Float, h: Float, biasX: Float, alpha: Int) {
-        // Slight contrast lift + full desaturation gives every cover a cinematic monochrome hero look.
         val bw = bmp.width.toFloat().coerceAtLeast(1f)
         val bh = bmp.height.toFloat().coerceAtLeast(1f)
         val scale = maxOf(w / bw, h / bh)
@@ -229,29 +228,29 @@ class HeroArtView(context: Context) : View(context) {
         val dx = (w - sw) * biasX
         val dy = (h - sh) * 0.38f
         paint.alpha = alpha.coerceIn(0, 255)
-        paint.colorFilter = monoFilter
+        paint.colorFilter = null
         val m = android.graphics.Matrix().apply {
             setScale(scale, scale)
             postTranslate(dx, dy)
         }
         canvas.drawBitmap(bmp, m, paint)
-        paint.colorFilter = null
     }
 
-    private val monoFilter: android.graphics.ColorMatrixColorFilter = run {
-        val cm = android.graphics.ColorMatrix()
-        cm.setSaturation(0f)
-        val contrast = 1.12f
-        val offset = -12f
-        val adj = android.graphics.ColorMatrix(floatArrayOf(
-            contrast, 0f, 0f, 0f, offset,
-            0f, contrast, 0f, 0f, offset,
-            0f, 0f, contrast, 0f, offset,
-            0f, 0f, 0f, 1f, 0f
-        ))
-        cm.postConcat(adj)
-        android.graphics.ColorMatrixColorFilter(cm)
-    }
+    var cloudColor: Int = 0x557C7D86
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var scrimColor: Int = 0xFF1B1B20.toInt()
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
 
     private var cloudTick: Runnable? = null
     private var cloudRunning = false
@@ -296,7 +295,7 @@ class HeroArtView(context: Context) : View(context) {
         val elapsed = (android.os.SystemClock.uptimeMillis() - cloudStartMs) / 1000f
         val cloudPaint = Paint().apply {
             isAntiAlias = false
-            color = DashboardPalette.CLOUD
+            color = cloudColor
             style = Paint.Style.FILL
         }
         val shape = listOf("0011100", "0111110", "1111111")
@@ -327,71 +326,162 @@ class HeroArtView(context: Context) : View(context) {
         if (currentArt != null || prevArt != null) {
             val save = canvas.saveLayer(0f, 0f, w, h, null)
 
-            // Crossfade between previous and current monochrome album artwork.
+            // Crossfade between previous and current album artwork using its true colors.
             val oldBlur = prevBlurred
             val oldArt = prevArt
             if (oldArt != null && fade < 1f) {
                 val outFactor = 1f - fade
-                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (130 * outFactor).toInt())
-                drawCoverBitmap(canvas, oldArt, w, h, 0.5f, (230 * outFactor).toInt())
+                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (150 * outFactor).toInt())
+                drawCoverBitmap(canvas, oldArt, w, h, 0.5f, (235 * outFactor).toInt())
             }
 
             val curBlur = blurredArt
             val curArt = currentArt
             if (curArt != null) {
-                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (130 * fade).toInt())
-                drawCoverBitmap(canvas, curArt, w, h, 0.5f, (230 * fade).toInt())
+                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (150 * fade).toInt())
+                drawCoverBitmap(canvas, curArt, w, h, 0.5f, (235 * fade).toInt())
             }
 
-            // Soft top vignette so Coverwall & headline always stay razor sharp.
-            maskPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.34f,
-                intArrayOf(0x38FFFFFF, 0x99FFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                floatArrayOf(0f, 0.50f, 1f),
+            // Subtle accent glow in upper sky tying the hero into the extracted palette.
+            glowPaint.shader = android.graphics.RadialGradient(
+                w * 0.85f, h * 0.25f, w * 0.72f,
+                intArrayOf((accent and 0x00FFFFFF) or 0x3D000000, 0x00000000),
+                floatArrayOf(0f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.36f, maskPaint)
+            canvas.drawRect(0f, 0f, w, h, glowPaint)
 
-            // Smooth bottom fade melting directly into the dark obsidian canvas below Now Playing.
+            // Strong top fade so Coverwall + headline stay razor-sharp even on pure white or black covers.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, h * 0.44f, 0f, h,
-                intArrayOf(0xFFFFFFFF.toInt(), 0xBAFFFFFF.toInt(), 0x38FFFFFF, 0x00FFFFFF),
-                floatArrayOf(0f, 0.40f, 0.78f, 1f),
+                0f, 0f, 0f, h * 0.42f,
+                intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0xCCFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                floatArrayOf(0f, 0.34f, 0.72f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, h * 0.44f, w, h, maskPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.43f, maskPaint)
+
+            // Smooth bottom fade melting directly into the active theme background below Now Playing.
+            maskPaint.shader = android.graphics.LinearGradient(
+                0f, h * 0.48f, 0f, h,
+                intArrayOf(0xFFFFFFFF.toInt(), 0xB8FFFFFF.toInt(), 0x38FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.42f, 0.78f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, h * 0.48f, w, h, maskPaint)
 
             canvas.restoreToCount(save)
+
+            // Subtle top scrim tinted with the active theme's bgTop guarantees contrast behind text.
+            glowPaint.shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, h * 0.36f,
+                intArrayOf((scrimColor and 0x00FFFFFF) or 0x9E000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x3D000000, 0x00000000),
+                floatArrayOf(0f, 0.55f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w, h * 0.36f, glowPaint)
         }
 
         drawSkyClouds(canvas, w, h)
     }
 }
 
-object DashboardPalette {
-    val BG_TOP = 0xFF1B1B20.toInt()
-    val BG_MID = 0xFF16161C.toInt()
-    val BG_BOTTOM = 0xFF0D1119.toInt()
-    val CARD_FILL = 0xFF151D2C.toInt()
-    val CARD_STROKE = 0xFF354868.toInt()
-    val CARD_SHADOW = 0xFF080F1E.toInt()
-    val ICON_WELL_FILL = 0xFF1E273A.toInt()
-    val ICON_WELL_STROKE = 0xFF2E3D59.toInt()
-    val PINK = 0xFFFA45A7.toInt()
-    val GREEN_DONE = 0xFFB9E88A.toInt()
-    val GREEN_INK = 0xFF14230B.toInt()
-    val PENDING_FILL = 0xFF232E45.toInt()
-    val PENDING_INK = 0xFFA6B4CC.toInt()
-    val TEXT = 0xFFF4F6FA.toInt()
-    val TEXT_DIM = 0xFF9AA5B8.toInt()
-    val MUTED_ICON = 0xFF4E6080.toInt()
-    val TRACK_BG = 0xFF252E42.toInt()
-    val CLOUD = 0x557C7D86
-    val TIP_BG = 0xFF1E1624.toInt()
+private data class DashboardColors(
+    val bgTop: Int,
+    val bgMid: Int,
+    val bgBottom: Int,
+    val cardFill: Int,
+    val cardStroke: Int,
+    val cardShadow: Int,
+    val iconWellFill: Int,
+    val iconWellStroke: Int,
+    val accent: Int,
+    val greenDone: Int,
+    val greenInk: Int,
+    val pendingFill: Int,
+    val pendingInk: Int,
+    val text: Int,
+    val textDim: Int,
+    val mutedIcon: Int,
+    val trackBg: Int,
+    val cloud: Int,
+    val tipBg: Int,
+    val dark: Boolean
+) {
+    companion object {
+        fun from(p: AppPalette): DashboardColors {
+            val mid = mixArgb(p.bgTop, p.bgBottom, 0.46f)
+            val cardFill = if (p.dark) {
+                mixArgb(p.bgTop, 0xFF0C1220.toInt(), 0.36f)
+            } else {
+                mixArgb(p.bgTop, 0xFFFFFFFF.toInt(), 0.72f)
+            }
+            val cardStroke = if (p.dark) {
+                mixArgb(cardFill, mixArgb(p.accent, p.text, 0.42f), 0.38f)
+            } else {
+                mixArgb(p.text, p.bgBottom, 0.56f)
+            }
+            val cardShadow = if (p.dark) {
+                mixArgb(p.bgBottom, 0xFF000000.toInt(), 0.62f)
+            } else {
+                mixArgb(p.bgBottom, p.text, 0.36f)
+            }
+            val iconWellFill = if (p.dark) {
+                mixArgb(cardFill, p.text, 0.08f)
+            } else {
+                mixArgb(cardFill, p.bgBottom, 0.42f)
+            }
+            val iconWellStroke = if (p.dark) {
+                mixArgb(cardStroke, p.text, 0.12f)
+            } else {
+                mixArgb(cardStroke, cardFill, 0.48f)
+            }
+            val cloud = if (p.dark) {
+                (mixArgb(p.text, p.bgTop, 0.45f) and 0x00FFFFFF) or 0x45000000
+            } else {
+                val r = (p.bgTop shr 16) and 255
+                val g = (p.bgTop shr 8) and 255
+                val b = p.bgTop and 255
+                if ((r + g + b) / 3 > 232) {
+                    (mixArgb(p.bgBottom, p.accent, 0.18f) and 0x00FFFFFF) or 0x4D000000
+                } else {
+                    0xB8F8FCFF.toInt()
+                }
+            }
+            return DashboardColors(
+                bgTop = p.bgTop,
+                bgMid = mid,
+                bgBottom = p.bgBottom,
+                cardFill = cardFill,
+                cardStroke = cardStroke,
+                cardShadow = cardShadow,
+                iconWellFill = iconWellFill,
+                iconWellStroke = iconWellStroke,
+                accent = p.accent,
+                greenDone = if (p.dark) 0xFFB9E88A.toInt() else 0xFFA4DF6A.toInt(),
+                greenInk = 0xFF14230B.toInt(),
+                pendingFill = iconWellFill,
+                pendingInk = p.textDim,
+                text = p.text,
+                textDim = p.textDim,
+                mutedIcon = mixArgb(cardFill, p.text, 0.30f),
+                trackBg = mixArgb(cardFill, p.text, if (p.dark) 0.14f else 0.12f),
+                cloud = cloud,
+                tipBg = mixArgb(cardFill, p.accent, if (p.dark) 0.14f else 0.10f),
+                dark = p.dark
+            )
+        }
+    }
 }
 
-private class MiniBarIconView(context: Context, private val color: Int) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = this@MiniBarIconView.color }
+private class MiniBarIconView(context: Context, initialColor: Int) : View(context) {
+    var iconColor: Int = initialColor
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = android.graphics.RectF()
     private val heights = floatArrayOf(0.36f, 0.56f, 0.78f, 1.0f)
     override fun onDraw(canvas: Canvas) {
@@ -400,7 +490,7 @@ private class MiniBarIconView(context: Context, private val color: Int) : View(c
         val gap = w * 0.10f
         val barW = (w - gap * 3f) / 4f
         val r = barW * 0.28f
-        paint.color = color
+        paint.color = iconColor
         for (i in heights.indices) {
             val bh = h * heights[i]
             val l = i * (barW + gap)
@@ -410,22 +500,27 @@ private class MiniBarIconView(context: Context, private val color: Int) : View(c
     }
 }
 
-private class MiniGalleryIconView(context: Context, private val color: Int) : View(context) {
+private class MiniGalleryIconView(context: Context, initialColor: Int) : View(context) {
+    var iconColor: Int = initialColor
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 3f
-        color = this@MiniGalleryIconView.color
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = this@MiniGalleryIconView.color
-    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = android.graphics.RectF()
     private val path = Path()
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val pad = w * 0.08f
+        stroke.color = iconColor
+        fill.color = iconColor
         stroke.strokeWidth = (w * 0.08f).coerceAtLeast(2f)
         rect.set(pad, pad, w - pad, h - pad)
         canvas.drawRoundRect(rect, w * 0.12f, w * 0.12f, stroke)
@@ -441,23 +536,34 @@ private class MiniGalleryIconView(context: Context, private val color: Int) : Vi
     }
 }
 
-private class PaletteIconView(context: Context, private val color: Int) : View(context) {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = this@PaletteIconView.color }
-    private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = DashboardPalette.ICON_WELL_FILL
-    }
+private class PaletteIconView(context: Context, initialColor: Int, initialHole: Int) : View(context) {
+    var iconColor: Int = initialColor
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    var holeColor: Int = initialHole
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val path = Path()
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val cx = w * 0.5f; val cy = h * 0.5f; val r = minOf(w, h) * 0.42f
+        fill.color = iconColor
+        hole.color = holeColor
         path.reset()
         path.addOval(cx - r, cy - r * 0.92f, cx + r, cy + r * 0.92f, Path.Direction.CW)
         canvas.drawPath(path, fill)
-        // Bite notch on bottom-right for classic artist palette silhouette.
         canvas.drawCircle(cx + r * 0.62f, cy + r * 0.46f, r * 0.34f, hole)
-        // Paint dots.
         val dr = r * 0.14f
         canvas.drawCircle(cx - r * 0.44f, cy - r * 0.12f, dr, hole)
         canvas.drawCircle(cx - r * 0.18f, cy - r * 0.46f, dr, hole)
@@ -466,18 +572,25 @@ private class PaletteIconView(context: Context, private val color: Int) : View(c
     }
 }
 
-private class SparkleGlyphView(context: Context, private val color: Int) : View(context) {
+private class SparkleGlyphView(context: Context, initialColor: Int) : View(context) {
+    var iconColor: Int = initialColor
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = this@SparkleGlyphView.color
     }
     private val path = Path()
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val cx = w * 0.5f; val cy = h * 0.5f; val r = minOf(w, h) * 0.42f
+        paint.color = iconColor
         paint.strokeWidth = (minOf(w, h) * 0.085f).coerceAtLeast(2f)
         path.reset()
         path.moveTo(cx, cy - r)
@@ -637,32 +750,32 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dashboardCardDrawable(radiusDp: Int = 14, shadowDp: Int = 5): android.graphics.drawable.LayerDrawable {
+    private fun dashboardCardDrawable(dc: DashboardColors, radiusDp: Int = 14, shadowDp: Int = 5): android.graphics.drawable.LayerDrawable {
         val radius = ui.dp(radiusDp).toFloat()
         val shadow = android.graphics.drawable.GradientDrawable().apply {
-            setColor(DashboardPalette.CARD_SHADOW)
+            setColor(dc.cardShadow)
             cornerRadius = radius
         }
         val panel = android.graphics.drawable.GradientDrawable().apply {
-            setColor(DashboardPalette.CARD_FILL)
+            setColor(dc.cardFill)
             cornerRadius = radius
-            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(2), DashboardPalette.CARD_STROKE)
+            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(2), dc.cardStroke)
         }
         return android.graphics.drawable.LayerDrawable(arrayOf(shadow, panel)).apply {
             setLayerInset(1, 0, 0, 0, ui.dp(shadowDp))
         }
     }
 
-    private fun iconWellDrawable(radiusDp: Int = 10): android.graphics.drawable.GradientDrawable =
+    private fun iconWellDrawable(dc: DashboardColors, radiusDp: Int = 10): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
-            setColor(DashboardPalette.ICON_WELL_FILL)
+            setColor(dc.iconWellFill)
             cornerRadius = ui.dp(radiusDp).toFloat()
-            setStroke(ui.dp(1), DashboardPalette.ICON_WELL_STROKE)
+            setStroke(ui.dp(1), dc.iconWellStroke)
         }
 
     private fun makeIconWell(child: View, sizeDp: Int = 42): FrameLayout =
         FrameLayout(this).apply {
-            background = iconWellDrawable(10)
+            binder.bind { p -> background = iconWellDrawable(DashboardColors.from(p), 10) }
             addView(
                 child,
                 FrameLayout.LayoutParams(
@@ -676,12 +789,20 @@ class MainActivity : Activity() {
             }
         }
 
-    private fun applyHomeBars() {
-        window.statusBarColor = DashboardPalette.BG_TOP
-        window.navigationBarColor = DashboardPalette.BG_BOTTOM
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = 0
-        lastLight = false
+    private fun applyHomeBars(p: AppPalette = ThemeManager.shown) {
+        val dc = DashboardColors.from(p)
+        window.statusBarColor = dc.bgTop
+        window.navigationBarColor = dc.bgBottom
+        val light = !dc.dark
+        if (light != lastLight) {
+            lastLight = light
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                if (light) (
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                ) else 0
+        }
     }
 
     private fun setupCard(
@@ -694,13 +815,13 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = dashboardCardDrawable(14, 5)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(17))
             minimumHeight = ui.dp(74)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
+        binder.bind { p -> c.background = dashboardCardDrawable(DashboardColors.from(p), 14, 5) }
         ui.pressFeedback(c, pressDepthDp = 3)
 
         val ic = TextView(this).apply {
@@ -715,24 +836,24 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        copy.addView(TextView(this).apply {
+        val titleTv = TextView(this).apply {
             text = title
             textSize = 13.5f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        })
-        copy.addView(TextView(this).apply {
+        }
+        val subTv = TextView(this).apply {
             text = sub
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, ui.dp(3), 0, 0)
-        })
+        }
+        copy.addView(titleTv)
+        copy.addView(subTv)
         c.addView(copy, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
         val chip = TextView(this).apply {
@@ -749,10 +870,13 @@ class MainActivity : Activity() {
         val tile = Tile(chip, done)
         tiles.add(tile)
 
-        binder.bind {
-            chip.setTextColor(if (tile.isDone) DashboardPalette.GREEN_INK else DashboardPalette.PENDING_INK)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            titleTv.setTextColor(dc.text)
+            subTv.setTextColor(dc.textDim)
+            chip.setTextColor(if (tile.isDone) dc.greenInk else dc.pendingInk)
             chip.background = ui.rounded(
-                if (tile.isDone) DashboardPalette.GREEN_DONE else DashboardPalette.PENDING_FILL,
+                if (tile.isDone) dc.greenDone else dc.pendingFill,
                 8
             )
         }
@@ -771,7 +895,6 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = dashboardCardDrawable(14, 5)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(18), ui.dp(17))
             minimumHeight = ui.dp(68)
             isClickable = true
@@ -781,7 +904,6 @@ class MainActivity : Activity() {
         ui.pressFeedback(row, pressDepthDp = 3)
 
         val well = FrameLayout(this).apply {
-            background = iconWellDrawable(10)
             addView(
                 iconView,
                 if (iconView is TextView) {
@@ -796,36 +918,50 @@ class MainActivity : Activity() {
         })
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(TextView(this).apply {
+        val titleTv = TextView(this).apply {
             text = title
             textSize = 11.5f
             typeface = pixelTypeface()
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        })
-
+        }
         val subText = TextView(this).apply {
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, ui.dp(4), 0, 0)
         }
+        col.addView(titleTv)
         col.addView(subText)
-
         row.addView(col, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        row.addView(TextView(this).apply {
+
+        val chevron = TextView(this).apply {
             text = "›"
             textSize = 24f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.PINK)
             includeFontPadding = false
             setPadding(ui.dp(8), 0, 0, ui.dp(1))
-        })
+        }
+        row.addView(chevron)
+
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            row.background = dashboardCardDrawable(dc, 14, 5)
+            well.background = iconWellDrawable(dc, 10)
+            titleTv.setTextColor(dc.text)
+            subText.setTextColor(dc.textDim)
+            chevron.setTextColor(dc.accent)
+            when (iconView) {
+                is TextView -> iconView.setTextColor(dc.accent)
+                is PaletteIconView -> {
+                    iconView.iconColor = dc.accent
+                    iconView.holeColor = dc.iconWellFill
+                }
+            }
+        }
 
         return Pair(row, subText)
     }
@@ -838,7 +974,6 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): View {
         val card = FrameLayout(this).apply {
-            background = dashboardCardDrawable(14, 5)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
@@ -849,32 +984,32 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(18))
         }
-        content.addView(TextView(this).apply {
+        val markerTv = TextView(this).apply {
             text = marker
             textSize = 17f
             typeface = pixelTypeface()
-            setTextColor(DashboardPalette.PINK)
             includeFontPadding = false
-        })
-        content.addView(TextView(this).apply {
+        }
+        val titleTv = TextView(this).apply {
             text = title
             textSize = 11.5f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, ui.dp(11), 0, ui.dp(4))
-        })
-        content.addView(TextView(this).apply {
+        }
+        val subTv = TextView(this).apply {
             text = subtitle
             textSize = 10.5f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             maxLines = 2
             setLineSpacing(0f, 1.15f)
             setPadding(0, 0, ui.dp(24), 0)
-        })
+        }
+        content.addView(markerTv)
+        content.addView(titleTv)
+        content.addView(subTv)
         card.addView(content, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
         card.addView(
@@ -884,14 +1019,28 @@ class MainActivity : Activity() {
                 bottomMargin = ui.dp(14)
             }
         )
+
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            card.background = dashboardCardDrawable(dc, 14, 5)
+            markerTv.setTextColor(dc.accent)
+            titleTv.setTextColor(dc.text)
+            subTv.setTextColor(dc.textDim)
+            when (watermark) {
+                is MiniBarIconView -> watermark.iconColor = dc.mutedIcon
+                is MiniGalleryIconView -> watermark.iconColor = dc.mutedIcon
+            }
+        }
         return card
     }
 
     private fun setupBackdrop() {
-        blurTarget = BlurTarget(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
+        blurTarget = BlurTarget(this)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            blurTarget.background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(DashboardPalette.BG_TOP, DashboardPalette.BG_MID, DashboardPalette.BG_BOTTOM)
+                intArrayOf(dc.bgTop, dc.bgMid, dc.bgBottom)
             )
         }
     }
@@ -900,7 +1049,9 @@ class MainActivity : Activity() {
         super.onCreate(b)
         ThemeManager.start(this)
         WallpaperVault.initialize(this)
-        applyHomeBars()
+        binder.bind { p ->
+            if (screen == null) applyHomeBars(p)
+        }
 
         val frame = FrameLayout(this)
         setupBackdrop()
@@ -916,11 +1067,17 @@ class MainActivity : Activity() {
         val scrollContent = FrameLayout(this)
 
         heroArt = HeroArtView(this)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            heroArt.accent = dc.accent
+            heroArt.scrimColor = dc.bgTop
+            heroArt.cloudColor = dc.cloud
+        }
         scrollContent.addView(
             heroArt,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                ui.dp(330),
+                ui.dp(340),
                 Gravity.TOP
             )
         )
@@ -937,7 +1094,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, ui.dp(12))
         }
-        // Use the rounded dark C monogram mark alongside the crisp white Coverwall wordmark.
+        // Use the rounded dark C monogram mark alongside the theme-tinted Coverwall wordmark.
         val brandIcon = ImageView(this).apply {
             setImageResource(R.drawable.coverwall_brand_icon)
             contentDescription = null
@@ -955,8 +1112,10 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.coverwall_wordmark)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            imageTintList = android.content.res.ColorStateList.valueOf(DashboardPalette.TEXT)
             setPadding(0, ui.dp(1), 0, 0)
+        }
+        binder.bind { p ->
+            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(DashboardColors.from(p).text)
         }
         brandRow.addView(
             brandWordmark,
@@ -969,20 +1128,23 @@ class MainActivity : Activity() {
             typeface = pixelTypeface()
             includeFontPadding = false
             setLineSpacing(0f, 1.18f)
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
             val s = SpannableString("PIXEL YOUR SOUND.\nOWN YOUR WALL.")
             s.setSpan(
-                ForegroundColorSpan(DashboardPalette.PINK),
+                ForegroundColorSpan(dc.accent),
                 s.indexOf("OWN YOUR WALL."),
                 s.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-            text = s
-            setTextColor(DashboardPalette.TEXT)
+            heading.text = s
+            heading.setTextColor(dc.text)
         }
         root.addView(heading, ui.mw(2, 0))
 
-        // Open breathing space reveals the cinematic monochrome hero album artwork.
-        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(118)))
+        // Open breathing space reveals the blended hero album artwork.
+        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(122)))
 
         // Prominent open Now Playing row (no outer card box).
         val np = LinearLayout(this).apply {
@@ -993,10 +1155,10 @@ class MainActivity : Activity() {
 
         cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = ui.rounded(DashboardPalette.CARD_FILL, 14)
             outlineProvider = ViewOutlineProvider.BACKGROUND
             clipToOutline = true
         }
+        binder.bind { p -> cover.background = ui.rounded(DashboardColors.from(p).cardFill, 14) }
         np.addView(
             cover,
             LinearLayout.LayoutParams(ui.dp(72), ui.dp(72)).apply {
@@ -1010,7 +1172,6 @@ class MainActivity : Activity() {
             text = "NOW PLAYING"
             textSize = 9.5f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.PINK)
             letterSpacing = 0.06f
             includeFontPadding = false
         }
@@ -1018,7 +1179,6 @@ class MainActivity : Activity() {
         npTitle = TextView(this).apply {
             textSize = 21f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -1028,7 +1188,6 @@ class MainActivity : Activity() {
         npArtist = TextView(this).apply {
             textSize = 13f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -1040,7 +1199,14 @@ class MainActivity : Activity() {
         npCol.addView(npArtist)
         np.addView(npCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
-        visualizer = AudioVisualizerView(this).apply { accent = DashboardPalette.PINK }
+        visualizer = AudioVisualizerView(this)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            npEyebrow.setTextColor(dc.accent)
+            npTitle.setTextColor(dc.text)
+            npArtist.setTextColor(dc.textDim)
+            visualizer.accent = dc.accent
+        }
         np.addView(
             visualizer,
             LinearLayout.LayoutParams(ui.dp(38), ui.dp(34)).apply {
@@ -1054,18 +1220,18 @@ class MainActivity : Activity() {
             text = "YOUR LIBRARY"
             textSize = 13f
             typeface = pixelTypeface()
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             setPadding(ui.dp(2), ui.dp(10), 0, ui.dp(12))
         }
         root.addView(libraryHeading, ui.mw())
         val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val initDc = DashboardColors.from(ThemeManager.shown)
         libraryRow.addView(
             featureCard(
                 "MUSIC WRAPPED",
                 "Your listening, artists\nand trends",
                 "01",
-                MiniBarIconView(this, DashboardPalette.MUTED_ICON)
+                MiniBarIconView(this, initDc.mutedIcon)
             ) {
                 openScreen(MusicWrappedScreen(this) { showHome() })
             },
@@ -1076,7 +1242,7 @@ class MainActivity : Activity() {
                 "WALLPAPER VAULT",
                 "Your saved album\nartwork",
                 "02",
-                MiniGalleryIconView(this, DashboardPalette.MUTED_ICON)
+                MiniGalleryIconView(this, initDc.mutedIcon)
             ) {
                 openScreen(WallpaperVaultScreen(this) { showHome() })
             },
@@ -1088,7 +1254,6 @@ class MainActivity : Activity() {
             text = "PERSONALISE"
             textSize = 13f
             typeface = pixelTypeface()
-            setTextColor(DashboardPalette.TEXT)
             includeFontPadding = false
             setPadding(ui.dp(2), ui.dp(18), 0, ui.dp(12))
         }
@@ -1098,7 +1263,6 @@ class MainActivity : Activity() {
             text = "Aa"
             textSize = 16f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.PINK)
             includeFontPadding = false
             gravity = Gravity.CENTER
         }
@@ -1108,7 +1272,7 @@ class MainActivity : Activity() {
         typoSub = typo.second
         root.addView(typo.first, ui.mw(0, 10))
 
-        val theme = navCard("COLOUR & THEME", PaletteIconView(this, DashboardPalette.PINK)) {
+        val theme = navCard("COLOUR & THEME", PaletteIconView(this, initDc.accent, initDc.iconWellFill)) {
             openScreen(ThemeScreen(this) { showHome() })
         }
         themeSub = theme.second
@@ -1120,21 +1284,17 @@ class MainActivity : Activity() {
             setPadding(ui.dp(2), ui.dp(18), ui.dp(2), ui.dp(8))
         }
 
-        head.addView(
-            TextView(this).apply {
-                text = "GETTING STARTED"
-                textSize = 12.5f
-                typeface = pixelTypeface()
-                setTextColor(DashboardPalette.TEXT)
-                includeFontPadding = false
-            },
-            LinearLayout.LayoutParams(0, ui.WRAP, 1f)
-        )
+        val gettingStartedHeading = TextView(this).apply {
+            text = "GETTING STARTED"
+            textSize = 12.5f
+            typeface = pixelTypeface()
+            includeFontPadding = false
+        }
+        head.addView(gettingStartedHeading, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
         setupCount = TextView(this).apply {
             textSize = 10.5f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.TEXT_DIM)
             includeFontPadding = false
             letterSpacing = 0.03f
         }
@@ -1145,18 +1305,13 @@ class MainActivity : Activity() {
             text = "Four quick steps. Complete them once, then Coverwall is ready to run in the background."
             textSize = 11.5f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             setLineSpacing(0f, 1.18f)
             setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(12))
         }
         root.addView(setupIntro)
 
-        val progressTrack = FrameLayout(this).apply {
-            background = ui.rounded(DashboardPalette.TRACK_BG, 6)
-        }
-        val progressFill = View(this).apply {
-            background = ui.rounded(DashboardPalette.PINK, 6)
-        }
+        val progressTrack = FrameLayout(this)
+        val progressFill = View(this)
         progressTrack.addView(progressFill, FrameLayout.LayoutParams(0, ui.dp(6)))
         fun updateSetupProgress() {
             if (progressTrack.width <= 0) {
@@ -1170,7 +1325,21 @@ class MainActivity : Activity() {
                 Gravity.START
             )
         }
-        binder.bind {
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            libraryHeading.setTextColor(dc.text)
+            settingsHeading.setTextColor(dc.text)
+            gettingStartedHeading.setTextColor(dc.text)
+            val readyNow = tiles.count { it.isDone }
+            val countPrefix = "$readyNow / ${tiles.size}"
+            val countFull = "$countPrefix READY"
+            setupCount.text = SpannableString(countFull).apply {
+                setSpan(ForegroundColorSpan(dc.accent), 0, countPrefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(dc.text), countPrefix.length, countFull.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            setupIntro.setTextColor(dc.textDim)
+            progressTrack.background = ui.rounded(dc.trackBg, 6)
+            progressFill.background = ui.rounded(dc.accent, 6)
             updateSetupProgress()
         }
         root.addView(progressTrack, ui.mw(0, 14))
@@ -1261,32 +1430,28 @@ class MainActivity : Activity() {
 
         root.addView(row2, ui.mw())
 
+        val leftSparkle = SparkleGlyphView(this, initDc.accent)
+        val rightSparkle = SparkleGlyphView(this, initDc.accent)
         val tipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, ui.dp(12), 0, ui.dp(10))
         }
         tipRow.addView(
-            SparkleGlyphView(this, DashboardPalette.PINK),
+            leftSparkle,
             LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { rightMargin = ui.dp(14) }
         )
         val tipBadge = TextView(this).apply {
             text = "LIVE WALLPAPER TIP"
             textSize = 9.5f
             typeface = ui.font(true)
-            setTextColor(DashboardPalette.PINK)
             letterSpacing = 0.08f
             includeFontPadding = false
             setPadding(ui.dp(16), ui.dp(7), ui.dp(16), ui.dp(7))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(DashboardPalette.TIP_BG)
-                cornerRadius = ui.dp(999).toFloat()
-                setStroke(ui.dp(1), DashboardPalette.PINK)
-            }
         }
         tipRow.addView(tipBadge)
         tipRow.addView(
-            SparkleGlyphView(this, DashboardPalette.PINK),
+            rightSparkle,
             LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { leftMargin = ui.dp(14) }
         )
         root.addView(tipRow, ui.mw())
@@ -1295,10 +1460,21 @@ class MainActivity : Activity() {
             text = "Choose both Home and Lock screen when Android asks.\nYour default artwork returns when playback stops."
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(DashboardPalette.TEXT_DIM)
             setLineSpacing(0f, 1.2f)
             gravity = Gravity.CENTER
             setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(8))
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            leftSparkle.iconColor = dc.accent
+            rightSparkle.iconColor = dc.accent
+            tipBadge.setTextColor(dc.accent)
+            tipBadge.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(dc.tipBg)
+                cornerRadius = ui.dp(999).toFloat()
+                setStroke(ui.dp(1), dc.accent)
+            }
+            tip.setTextColor(dc.textDim)
         }
         root.addView(tip)
 
@@ -1577,17 +1753,18 @@ class MainActivity : Activity() {
 
         if (screen == null) applyHomeBars()
 
+        val dc = DashboardColors.from(ThemeManager.shown)
         val countPrefix = "$ready / ${tiles.size}"
         val countFull = "$countPrefix READY"
         val countSpan = SpannableString(countFull).apply {
             setSpan(
-                ForegroundColorSpan(DashboardPalette.PINK),
+                ForegroundColorSpan(dc.accent),
                 0,
                 countPrefix.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             setSpan(
-                ForegroundColorSpan(DashboardPalette.TEXT),
+                ForegroundColorSpan(dc.text),
                 countPrefix.length,
                 countFull.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
