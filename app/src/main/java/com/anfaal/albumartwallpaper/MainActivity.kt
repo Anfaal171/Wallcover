@@ -1286,7 +1286,18 @@ class MainActivity : Activity() {
             },
             LinearLayout.LayoutParams(0, ui.dp(128), 1f).apply { leftMargin = ui.dp(6) }
         )
-        root.addView(libraryRow, ui.mw(0, 6))
+        root.addView(libraryRow, ui.mw(0, 10))
+
+        val journeyIcon = JourneyIconView(this, JourneyIconKind.GLOBE, JourneyPalette.from(ThemeManager.shown))
+        val journeyCard = navCard("MUSIC JOURNEY MAP", journeyIcon) {
+            openScreen(MusicJourneyScreen(this) { showHome() })
+        }
+        journeyCard.second.text = "World map, Music DNA, languages & timeline"
+        binder.bind { p ->
+            journeyIcon.palette = JourneyPalette.from(p)
+            journeyIcon.strokeTint = DashboardColors.from(p).accent
+        }
+        root.addView(journeyCard.first, ui.mw(0, 6))
 
         val settingsHeading = TextView(this).apply {
             text = "PERSONALISE"
