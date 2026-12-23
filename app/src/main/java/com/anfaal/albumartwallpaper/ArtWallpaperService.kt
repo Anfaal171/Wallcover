@@ -29,9 +29,21 @@ object ArtState {
         val artist: String,
         val album: String,
         val edgeGlow: Boolean = false,
-        val durationMs: Long = 0L
+        val durationMs: Long = 0L,
+        val isPlaying: Boolean = false,
+        val positionMs: Long = 0L,
+        val positionElapsedMs: Long = 0L
     ) {
         val key: String get() = "$title|$artist|$album"
+
+        fun estimatedPositionMs(): Long {
+            val base = if (isPlaying && positionElapsedMs > 0L) {
+                positionMs + (SystemClock.elapsedRealtime() - positionElapsedMs).coerceAtLeast(0L)
+            } else {
+                positionMs
+            }
+            return if (durationMs > 0L) base.coerceIn(0L, durationMs) else base.coerceAtLeast(0L)
+        }
     }
 
     @Volatile
@@ -39,16 +51,55 @@ object ArtState {
     val current: Bitmap? get() = now.art
     val listeners = CopyOnWriteArrayList<() -> Unit>()
 
+    @Volatile
+    var transportCallback: ((action: String, seekMs: Long) -> Unit)? = null
+
+    fun togglePlayPause() { transportCallback?.invoke("toggle", 0L) }
+    fun skipNext() { transportCallback?.invoke("next", 0L) }
+    fun skipPrevious() { transportCallback?.invoke("prev", 0L) }
+    fun seekTo(ms: Long) {
+        val clamped = if (now.durationMs > 0L) ms.coerceIn(0L, now.durationMs) else ms.coerceAtLeast(0L)
+        now = Now(
+            now.art, now.title, now.artist, now.album, now.edgeGlow,
+            now.durationMs, now.isPlaying, clamped, SystemClock.elapsedRealtime()
+        )
+        transportCallback?.invoke("seek", clamped)
+        refresh()
+    }
+
+    fun updatePlayback(isPlaying: Boolean, positionMs: Long, durationMs: Long = now.durationMs) {
+        val old = now
+        val safeDur = if (durationMs > 0L) durationMs else old.durationMs
+        now = Now(
+            old.art, old.title, old.artist, old.album, old.edgeGlow,
+            safeDur, isPlaying, positionMs.coerceAtLeast(0L), SystemClock.elapsedRealtime()
+        )
+        refresh()
+    }
+
     fun set(
         b: Bitmap?,
         title: String = "",
         artist: String = "",
         album: String = "",
         edgeGlow: Boolean = false,
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        isPlaying: Boolean = now.isPlaying,
+        positionMs: Long = 0L,
+        positionElapsedMs: Long = SystemClock.elapsedRealtime()
     ) {
-        now = Now(b, title, artist, album, edgeGlow, durationMs)
-        WallpaperVault.onArtworkChanged(b, title, artist, album)
+        val prevKey = now.key
+        now = Now(
+            b, title, artist, album, edgeGlow, durationMs,
+            if (b == null) false else isPlaying,
+            if (b == null) 0L else positionMs.coerceAtLeast(0L),
+            positionElapsedMs
+        )
+        if (prevKey != now.key || b == null) {
+            WallpaperVault.onArtworkChanged(b, title, artist, album)
+        } else {
+            WallpaperVault.onArtworkChanged(b, title, artist, album)
+        }
         refresh()
     }
 

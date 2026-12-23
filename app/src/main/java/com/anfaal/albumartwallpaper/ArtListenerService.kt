@@ -43,9 +43,39 @@ class ArtListenerService : NotificationListenerService() {
         attach(it ?: emptyList())
     }
 
+    private fun currentController(): MediaController? {
+        return callbacks.keys.firstOrNull {
+            val s = it.playbackState?.state
+            s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING
+        } ?: callbacks.keys.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PAUSED
+        } ?: callbacks.keys.firstOrNull()
+    }
+
+    private val transportHandler: (String, Long) -> Unit = { action, seekMs ->
+        main.post {
+            val ctrl = currentController() ?: return@post
+            val tc = ctrl.transportControls
+            try {
+                when (action) {
+                    "toggle" -> {
+                        val playingNow = ctrl.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                            ctrl.playbackState?.state == PlaybackState.STATE_BUFFERING
+                        if (playingNow) tc.pause() else tc.play()
+                    }
+                    "next" -> tc.skipToNext()
+                    "prev" -> tc.skipToPrevious()
+                    "seek" -> tc.seekTo(seekMs)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
         me = ComponentName(this, ArtListenerService::class.java)
+        ArtState.transportCallback = transportHandler
         msm.addOnActiveSessionsChangedListener(sessionsListener, me)
         attach(msm.getActiveSessions(me))
     }
@@ -56,9 +86,11 @@ class ArtListenerService : NotificationListenerService() {
             controller.unregisterCallback(callback)
         }
         callbacks.clear()
+        if (ArtState.transportCallback === transportHandler) ArtState.transportCallback = null
         statsTick?.let { main.removeCallbacks(it) }
         statsTick = null
         ListeningTracker.stop()
+        LockScreenNotifier.clear(this)
         try {
             requestRebind(ComponentName(this, ArtListenerService::class.java))
         } catch (_: Exception) {
@@ -116,6 +148,10 @@ class ArtListenerService : NotificationListenerService() {
             val pausedMetadata = paused?.metadata
             val pausedTitle = pausedMetadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
             if (pausedTitle != null) {
+                val pausedPos = paused.playbackState?.position?.coerceAtLeast(0L) ?: 0L
+                val pausedDur = pausedMetadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
+                ArtState.updatePlayback(false, pausedPos, pausedDur)
+                LockScreenNotifier.update(this)
                 ListeningTracker.update(
                     this,
                     pausedTitle,
@@ -133,6 +169,7 @@ class ArtListenerService : NotificationListenerService() {
                     seq.incrementAndGet()
                     lastKey = ""
                     ArtState.set(null)
+                    LockScreenNotifier.clear(this)
                 }
                 stopJob = job
                 main.postDelayed(job, 4000)
@@ -151,6 +188,9 @@ class ArtListenerService : NotificationListenerService() {
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val isActuallyPlaying =
             playing.playbackState?.state == PlaybackState.STATE_PLAYING
+        val positionMs = playing.playbackState?.position?.coerceAtLeast(0L) ?: 0L
+        val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
+
         ListeningTracker.update(
             this, title, artist, album, isActuallyPlaying,
             metadata.getString(MediaMetadata.METADATA_KEY_GENRE) ?: ""
@@ -164,11 +204,14 @@ class ArtListenerService : NotificationListenerService() {
         val spotifyArtwork =
             metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
 
         val key = "$title|$artist|$album"
 
-        if (key == lastKey) return
+        if (key == lastKey) {
+            ArtState.updatePlayback(isActuallyPlaying, positionMs, durationMs)
+            LockScreenNotifier.update(this)
+            return
+        }
         lastKey = key
 
         val requestId = seq.incrementAndGet()
@@ -176,7 +219,7 @@ class ArtListenerService : NotificationListenerService() {
 
         val job = Runnable {
             pool.execute {
-                load(requestId, key, title, artist, album, spotifyArtwork, durationMs)
+                load(requestId, key, title, artist, album, spotifyArtwork, durationMs, isActuallyPlaying, positionMs)
             }
         }
         pending = job
@@ -218,10 +261,18 @@ class ArtListenerService : NotificationListenerService() {
         artist: String,
         album: String,
         edgeGlow: Boolean = false,
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        isPlaying: Boolean = true,
+        positionMs: Long = 0L
     ) {
         if (requestId != seq.get()) return
-        ArtState.set(bitmap, title, artist, album, edgeGlow, durationMs)
+        val liveCtrl = currentController()
+        val livePos = liveCtrl?.playbackState?.position?.coerceAtLeast(0L) ?: positionMs
+        val livePlaying = liveCtrl?.playbackState?.state?.let {
+            it == PlaybackState.STATE_PLAYING || it == PlaybackState.STATE_BUFFERING
+        } ?: isPlaying
+        ArtState.set(bitmap, title, artist, album, edgeGlow, durationMs, livePlaying, livePos)
+        LockScreenNotifier.update(this)
     }
 
     private fun load(
@@ -231,7 +282,9 @@ class ArtListenerService : NotificationListenerService() {
         artist: String,
         album: String,
         spotifyFallback: Bitmap?,
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        isPlaying: Boolean = true,
+        positionMs: Long = 0L
     ) {
         try {
             // Reuse a previously downloaded high-resolution iTunes cover immediately.
@@ -239,13 +292,13 @@ class ArtListenerService : NotificationListenerService() {
             val cached = readCache(cacheKey)
 
             if (cached != null) {
-                push(requestId, cached, title, artist, album, durationMs = durationMs)
+                push(requestId, cached, title, artist, album, durationMs = durationMs, isPlaying = isPlaying, positionMs = positionMs)
                 return
             }
 
             // Show Spotify artwork immediately while iTunes works in the background.
             if (spotifyFallback != null) {
-                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs)
+                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs, isPlaying = isPlaying, positionMs = positionMs)
             }
 
             // Download and validate the higher-resolution iTunes artwork.
@@ -253,7 +306,7 @@ class ArtListenerService : NotificationListenerService() {
 
             // Replace the temporary Spotify cover when the iTunes image is ready.
             if (itunesArtwork != null) {
-                push(requestId, itunesArtwork, title, artist, album, edgeGlow = true, durationMs = durationMs)
+                push(requestId, itunesArtwork, title, artist, album, edgeGlow = true, durationMs = durationMs, isPlaying = isPlaying, positionMs = positionMs)
             } else if (spotifyFallback == null) {
                 main.post {
                     if (requestId == seq.get()) lastKey = ""
@@ -262,7 +315,7 @@ class ArtListenerService : NotificationListenerService() {
         } catch (error: Exception) {
             error.printStackTrace()
             if (requestId == seq.get() && spotifyFallback != null) {
-                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs)
+                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs, isPlaying = isPlaying, positionMs = positionMs)
             }
         }
     }

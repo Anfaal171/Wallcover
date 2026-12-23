@@ -698,6 +698,7 @@ class MainActivity : Activity() {
     private lateinit var visualizer: AudioVisualizerView
     private lateinit var typoSub: TextView
     private lateinit var themeSub: TextView
+    private lateinit var lockScreenSub: TextView
     private lateinit var setupCount: TextView
     private lateinit var cover: ImageView
     private lateinit var npEyebrow: TextView
@@ -1276,7 +1277,15 @@ class MainActivity : Activity() {
             openScreen(ThemeScreen(this) { showHome() })
         }
         themeSub = theme.second
-        root.addView(theme.first, ui.mw(0, 6))
+        root.addView(theme.first, ui.mw(0, 10))
+
+        val lockGlyph = LockScreenIconView(this, 0)
+        val lockCard = navCard("SMART LOCK SCREEN", lockGlyph) {
+            openScreen(LockScreenScreen(this) { showHome() })
+        }
+        binder.bind { p -> lockGlyph.iconColor = DashboardColors.from(p).accent }
+        lockScreenSub = lockCard.second
+        root.addView(lockCard.first, ui.mw(0, 6))
 
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1784,7 +1793,24 @@ class MainActivity : Activity() {
             else if (tc.locked) "Locked"
             else "On · follows the album art"
 
+        val lc = LockScreenSettings.load(this)
+        lockScreenSub.text =
+            if (!lc.enabled) "Off"
+            else "On · ${LockScreenSettings.styleLabel(lc.style)} style" + if (lc.showLyrics) " + lyrics" else ""
+
         binder.reapply()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 44) {
+            LockScreenNotifier.update(this)
+            screen?.attach()
+        }
     }
 
     override fun onActivityResult(
