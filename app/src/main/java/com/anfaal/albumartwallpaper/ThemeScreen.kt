@@ -230,6 +230,15 @@ class ThemeScreen(
             chipViews.add(Pair(m.first, tv))
 
             tv.setOnClickListener {
+                tv.animate().cancel()
+                tv.scaleX = 0.90f
+                tv.scaleY = 0.90f
+                tv.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(260L)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.8f))
+                    .start()
                 save(cfg.copy(mode = m.first))
             }
 
@@ -300,6 +309,16 @@ class ThemeScreen(
 
         lockBtn.setOnClickListener {
             if (!cfg.dynamic) return@setOnClickListener
+
+            lockBtn.animate().cancel()
+            lockBtn.scaleX = 0.93f
+            lockBtn.scaleY = 0.93f
+            lockBtn.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(240L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
+                .start()
 
             if (cfg.locked) {
                 save(cfg.copy(locked = false))

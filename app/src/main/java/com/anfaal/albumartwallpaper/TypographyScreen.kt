@@ -115,11 +115,11 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         sampleLabel.gravity = Gravity.CENTER
         prev.setOnClickListener {
             sampleIndex--
-            renderPreview()
+            renderPreview(slideDir = -1)
         }
         nxt.setOnClickListener {
             sampleIndex++
-            renderPreview()
+            renderPreview(slideDir = 1)
         }
         nav.addView(prev, LinearLayout.LayoutParams(0, ui.dp(44), 1f))
         nav.addView(sampleLabel, LinearLayout.LayoutParams(0, ui.dp(44), 2f))
@@ -258,7 +258,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         return list
     }
 
-    private fun renderPreview() {
+    private fun renderPreview(slideDir: Int = 0) {
         val list = options()
         val idx = ((sampleIndex % list.size) + list.size) % list.size
         val s = list[idx]
@@ -274,7 +274,22 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                     act.applicationContext, s.art, s.title, s.artist, s.album, s.key, w, h, cfg
                 )
                 handler.post {
-                    if (my == token) preview.setImageBitmap(res.bitmap)
+                    if (my == token) {
+                        preview.animate().cancel()
+                        preview.setImageBitmap(res.bitmap)
+                        preview.alpha = 0.68f
+                        preview.scaleX = 0.96f
+                        preview.scaleY = 0.96f
+                        preview.translationX = if (slideDir != 0) ui.dp(18).toFloat() * slideDir else 0f
+                        preview.animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .translationX(0f)
+                            .setDuration(240L)
+                            .setInterpolator(ui.easeOut())
+                            .start()
+                    }
                 }
             } catch (t: Throwable) {
                 t.printStackTrace()

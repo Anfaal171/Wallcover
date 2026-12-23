@@ -978,24 +978,25 @@ class MainActivity : Activity() {
         val trackChanged = trackKey != lastRenderedTrack
         lastRenderedTrack = trackKey
 
+        val prevPlaying = hasNowPlaying
         hasNowPlaying = a != null && n.title.isNotBlank()
         if (trackChanged) {
             cover.animate().cancel()
-            cover.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
+            cover.animate().alpha(0f).scaleX(0.90f).scaleY(0.90f)
                 .setDuration(110L)
                 .withEndAction {
                     if (hasNowPlaying) cover.setImageBitmap(a)
                     else cover.setImageDrawable(null)
                     cover.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(190L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .setDuration(280L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
                         .start()
                 }.start()
 
             listOf(npTitle, npArtist).forEach { label ->
                 label.animate().cancel()
-                label.animate().alpha(0f).translationY(ui.dp(4).toFloat())
-                    .setDuration(100L)
+                label.animate().alpha(0f).translationY(ui.dp(6).toFloat())
+                    .setDuration(95L)
                     .withEndAction {
                         if (label === npTitle) {
                             label.text = if (hasNowPlaying) n.title else "Nothing playing"
@@ -1004,8 +1005,8 @@ class MainActivity : Activity() {
                             else "Play a song on Spotify"
                         }
                         label.animate().alpha(1f).translationY(0f)
-                            .setDuration(180L)
-                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .setDuration(240L)
+                            .setInterpolator(ui.easeOut())
                             .start()
                     }.start()
             }
@@ -1015,6 +1016,17 @@ class MainActivity : Activity() {
             npArtist.text = "Play a song on Spotify"
         }
         npStatus.text = if (hasNowPlaying) "LIVE" else "IDLE"
+        if (prevPlaying != hasNowPlaying) {
+            npStatus.animate().cancel()
+            npStatus.scaleX = 0.84f
+            npStatus.scaleY = 0.84f
+            npStatus.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(260L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.8f))
+                .start()
+        }
         updateDotPulse()
         binder.reapply()
     }
