@@ -147,6 +147,12 @@ object MusicMetadataEnricher {
         return if (top.value >= 2) top.key else null
     }
 
+    private sealed class MbLookup {
+        data class Found(val genre: String, val country: String) : MbLookup()
+        object NotFound : MbLookup()
+        object Error : MbLookup()
+    }
+
     fun enrichArtistAsync(ctx: Context, artist: String, onUpdated: (() -> Unit)? = null) {
         val clean = primaryArtist(artist)
         if (clean.isBlank()) return
@@ -167,19 +173,24 @@ object MusicMetadataEnricher {
                 ) {
                     return@execute
                 }
-                val fetched = queryMusicBrainz(clean)
-                if (fetched != null) {
-                    db.saveAutoArtistMeta(
-                        artist = artist,
-                        genre = fetched.first,
-                        country = fetched.second,
-                        language = "",
-                        source = "musicbrainz"
-                    )
-                    if (onUpdated != null) main.post { onUpdated() }
-                } else {
-                    // Record timestamp to avoid spamming failed queries.
-                    db.saveAutoArtistMeta(artist, "", "", "", source = "musicbrainz_miss")
+                when (val fetched = queryMusicBrainz(clean)) {
+                    is MbLookup.Found -> {
+                        db.saveAutoArtistMeta(
+                            artist = artist,
+                            genre = fetched.genre,
+                            country = fetched.country,
+                            language = "",
+                            source = "musicbrainz"
+                        )
+                        if (onUpdated != null) main.post { onUpdated() }
+                    }
+                    MbLookup.NotFound -> {
+                        // Only cache genuine HTTP 200 misses, never transient offline errors.
+                        db.saveAutoArtistMeta(artist, "", "", "", source = "musicbrainz_miss")
+                    }
+                    MbLookup.Error -> {
+                        // Leave untouched so it retries when connectivity returns.
+                    }
                 }
             } catch (_: Exception) {
             } finally {
@@ -194,8 +205,8 @@ object MusicMetadataEnricher {
         forceRetry: Boolean = false,
         onProgress: ((done: Int, total: Int, currentArtist: String) -> Unit)? = null,
         onComplete: ((updatedCount: Int) -> Unit)? = null
-    ) {
-        if (!batchRunning.compareAndSet(false, true)) return
+    ): Boolean {
+        if (!batchRunning.compareAndSet(false, true)) return false
         val appCtx = ctx.applicationContext
         io.execute {
             var updated = 0
@@ -208,18 +219,23 @@ object MusicMetadataEnricher {
                     if (onProgress != null) main.post { onProgress(idx, total, artistName) }
                     val clean = primaryArtist(artistName)
                     if (clean.isBlank()) return@forEachIndexed
-                    val fetched = queryMusicBrainz(clean)
-                    if (fetched != null && (fetched.first.isNotBlank() || fetched.second.isNotBlank())) {
-                        db.saveAutoArtistMeta(
-                            artist = artistName,
-                            genre = fetched.first,
-                            country = fetched.second,
-                            language = "",
-                            source = "musicbrainz"
-                        )
-                        updated++
-                    } else {
-                        db.saveAutoArtistMeta(artistName, "", "", "", source = "musicbrainz_miss")
+                    when (val fetched = queryMusicBrainz(clean)) {
+                        is MbLookup.Found -> {
+                            db.saveAutoArtistMeta(
+                                artist = artistName,
+                                genre = fetched.genre,
+                                country = fetched.country,
+                                language = "",
+                                source = "musicbrainz"
+                            )
+                            updated++
+                        }
+                        MbLookup.NotFound -> {
+                            db.saveAutoArtistMeta(artistName, "", "", "", source = "musicbrainz_miss")
+                        }
+                        MbLookup.Error -> {
+                            // Do not persist a 7-day miss on transient network/rate-limit errors.
+                        }
                     }
                     if (onProgress != null) main.post { onProgress(idx + 1, total, artistName) }
                 }
@@ -229,6 +245,7 @@ object MusicMetadataEnricher {
                 if (onComplete != null) main.post { onComplete(updated) }
             }
         }
+        return true
     }
 
     private fun primaryArtist(raw: String): String {
@@ -251,27 +268,27 @@ object MusicMetadataEnricher {
         lastRequestMs = System.currentTimeMillis()
     }
 
-    private fun queryMusicBrainz(artist: String): Pair<String, String>? {
+    private fun queryMusicBrainz(artist: String): MbLookup {
+        var conn: HttpURLConnection? = null
         return try {
             throttle()
             val q = URLEncoder.encode("artist:\"$artist\"", "UTF-8")
             val url = URL("https://musicbrainz.org/ws/2/artist/?query=$q&fmt=json&limit=3")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Coverwall/1.0 (https://github.com/Anfaal171/Wallcover)")
                 setRequestProperty("Accept", "application/json")
             }
-            if (conn.responseCode != 200) {
-                conn.disconnect()
-                return null
+            val code = conn.responseCode
+            if (code == 429 || code >= 500 || code != 200) {
+                return MbLookup.Error
             }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            conn.disconnect()
             val root = JSONObject(body)
-            val artists = root.optJSONArray("artists") ?: return null
-            if (artists.length() == 0) return null
+            val artists = root.optJSONArray("artists") ?: return MbLookup.NotFound
+            if (artists.length() == 0) return MbLookup.NotFound
 
             val target = artist.lowercase(Locale.US)
             var best: JSONObject? = null
@@ -287,7 +304,7 @@ object MusicMetadataEnricher {
                     best = cand
                 }
             }
-            if (best == null) return null
+            if (best == null) return MbLookup.NotFound
 
             var country = best.optString("country", "").trim().uppercase(Locale.US)
             if (country.length != 2) {
@@ -320,9 +337,12 @@ object MusicMetadataEnricher {
                     }
                 }
             }
-            if (bestGenre.isBlank() && country.isBlank()) null else (bestGenre to country)
+            if (bestGenre.isBlank() && country.isBlank()) MbLookup.NotFound
+            else MbLookup.Found(bestGenre, country)
         } catch (_: Exception) {
-            null
+            MbLookup.Error
+        } finally {
+            conn?.disconnect()
         }
     }
 }

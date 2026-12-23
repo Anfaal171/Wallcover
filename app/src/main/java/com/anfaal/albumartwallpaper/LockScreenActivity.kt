@@ -247,7 +247,14 @@ internal class LockArtBackdropView(context: Context) : View(context) {
     }
 }
 
-class LockScreenIconView(context: Context, private val kind: Int) : View(context) {
+class LockScreenIconView(context: Context, initialKind: Int) : View(context) {
+    var kind: Int = initialKind
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     var iconColor: Int = 0xFFFFFFFF.toInt()
         set(value) {
             if (field != value) {
@@ -345,6 +352,7 @@ class LockScreenActivity : Activity() {
 
     private var lastTrackKey = ""
     private var lastLyricLine = ""
+    private var lastNextLine = ""
     private var currentLyrics = LyricsResult()
     private var lyricsLoading = false
     private var userSeeking = false
@@ -742,31 +750,36 @@ class LockScreenActivity : Activity() {
         backdrop.setState(if (hasSong) n.art else null, palette, cfg.style)
 
         val isPlayingNow = hasSong && n.isPlaying
-        // Swap play/pause icon cleanly
-        playPauseBtn.removeAllViews()
-        playPauseIcon = LockScreenIconView(this, if (isPlayingNow) 2 else 3).apply {
-            iconColor = palette.onAccent
-        }
-        playPauseBtn.addView(playPauseIcon, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        playPauseIcon.kind = if (isPlayingNow) 2 else 3
+        playPauseIcon.iconColor = palette.onAccent
 
         eyebrowTv.text = if (!hasSong) "IDLE" else if (isPlayingNow) "NOW PLAYING" else "PAUSED"
 
         if (changed) {
-            listOf(titleTv, artistTv, albumTv).forEach { tv ->
-                tv.animate().cancel()
-                tv.animate().alpha(0f).translationY(dp(6).toFloat()).setDuration(100L)
-                    .withEndAction {
-                        updateTextFields(n, hasSong)
+            val expectedKey = trackKey
+            val textViews = listOf(titleTv, artistTv, albumTv)
+            textViews.forEach { it.animate().cancel() }
+            titleTv.animate().alpha(0f).translationY(dp(6).toFloat()).setDuration(100L)
+                .withEndAction {
+                    if (expectedKey != lastTrackKey) return@withEndAction
+                    updateTextFields(n, hasSong)
+                    val ease = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+                    textViews.forEach { tv ->
+                        tv.alpha = 0f
+                        tv.translationY = dp(6).toFloat()
                         tv.animate().alpha(1f).translationY(0f).setDuration(240L)
-                            .setInterpolator(android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f))
+                            .setInterpolator(ease)
                             .start()
-                    }.start()
-            }
+                    }
+                }.start()
+            artistTv.animate().alpha(0f).translationY(dp(6).toFloat()).setDuration(100L).start()
+            albumTv.animate().alpha(0f).translationY(dp(6).toFloat()).setDuration(100L).start()
 
             if (hasSong && cfg.showLyrics) {
                 currentLyrics = LyricsResult()
                 lyricsLoading = true
                 lastLyricLine = ""
+                lastNextLine = ""
                 lyricTv.text = "Loading lyrics…"
                 lyricNextTv.text = ""
                 val requestedKey = n.key
@@ -775,12 +788,15 @@ class LockScreenActivity : Activity() {
                         lyricsLoading = false
                         currentLyrics = res
                         lastLyricLine = ""
+                        lastNextLine = ""
                         updateProgressAndLyrics()
                     }
                 }
             } else {
                 lyricsLoading = false
                 currentLyrics = LyricsResult(unavailable = true)
+                lastLyricLine = ""
+                lastNextLine = ""
                 lyricTv.text = if (hasSong) "" else "Play a song on Spotify"
                 lyricNextTv.text = ""
             }
@@ -821,8 +837,9 @@ class LockScreenActivity : Activity() {
                 else -> "Lyrics unavailable for this track"
             }
             val next = if (!lyricsLoading && currentLyrics.hasAny) currentLyrics.nextLineAt(pos) else ""
-            if (line != lastLyricLine) {
+            if (line != lastLyricLine || next != lastNextLine) {
                 lastLyricLine = line
+                lastNextLine = next
                 lyricTv.animate().cancel()
                 lyricTv.animate().alpha(0f).translationY(dp(5).toFloat()).setDuration(120L)
                     .withEndAction {
@@ -849,7 +866,13 @@ class LockScreenActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(tick)
+        listOf(titleTv, artistTv, albumTv, lyricTv).forEach { it.animate().cancel() }
         ArtState.listeners.remove(artListener)
         try { unregisterReceiver(timeReceiver) } catch (_: Exception) {}
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 }

@@ -97,6 +97,12 @@ class ArtListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        pool.shutdownNow()
+        super.onDestroy()
+    }
+
     private fun attach(list: List<MediaController>) {
         val spotifySessions = list.filter { it.packageName == spotify }
 

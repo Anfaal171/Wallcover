@@ -88,18 +88,13 @@ object ArtState {
         positionMs: Long = 0L,
         positionElapsedMs: Long = SystemClock.elapsedRealtime()
     ) {
-        val prevKey = now.key
         now = Now(
             b, title, artist, album, edgeGlow, durationMs,
             if (b == null) false else isPlaying,
             if (b == null) 0L else positionMs.coerceAtLeast(0L),
             positionElapsedMs
         )
-        if (prevKey != now.key || b == null) {
-            WallpaperVault.onArtworkChanged(b, title, artist, album)
-        } else {
-            WallpaperVault.onArtworkChanged(b, title, artist, album)
-        }
+        WallpaperVault.onArtworkChanged(b, title, artist, album)
         refresh()
     }
 
@@ -142,6 +137,7 @@ class ArtWallpaperService : WallpaperService() {
         private var visible = false
         private var dead = false
         private var gen = 0
+        private var lastRenderSig = ""
         private val fadeMs = 700f
         private val onChange: () -> Unit = { ui.post { prepare(true) } }
         private val tick = Runnable { draw() }
@@ -177,6 +173,7 @@ class ArtWallpaperService : WallpaperService() {
             super.onSurfaceChanged(holder, format, width, height)
             w = width
             h = height
+            lastRenderSig = ""
             prepare(false)
         }
 
@@ -184,6 +181,10 @@ class ArtWallpaperService : WallpaperService() {
             if (dead || w == 0 || h == 0) return
             val snap = ArtState.now
             val cfg = TypoSettings.load(applicationContext)
+            val artSig = snap.art?.let { System.identityHashCode(it).toString() + ":" + it.width + "x" + it.height } ?: "none"
+            val renderSig = "$artSig|${snap.key}|${cfg.signature()}|${w}x$h"
+            if (animate && renderSig == lastRenderSig && shown != null) return
+            lastRenderSig = renderSig
             val my = ++gen
             val ww = w
             val hh = h

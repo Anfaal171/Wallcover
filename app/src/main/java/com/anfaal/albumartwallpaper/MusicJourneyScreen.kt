@@ -38,15 +38,18 @@ class MusicJourneyScreen(
     private val main = Handler(Looper.getMainLooper())
     private val artIo = Executors.newSingleThreadExecutor()
     private val artCache = HashMap<String, Bitmap?>()
+    private var vaultArtMap: Map<String, File> = emptyMap()
 
     private var periodDays = 365
     private var timelineModeYears = false
     private var selectedCountryCode: String? = null
     private var snapshot: JourneySnapshot? = null
     private var currentPalette: JourneyPalette = JourneyPalette.from(ThemeManager.shown)
+    private var outerFrameRef: FrameLayout? = null
     private var contentHost: LinearLayout? = null
     private var scrollView: ScrollView? = null
     private var autoEnrichedOnce = false
+    private var loadToken = 0
     private var alive = true
 
     override fun attach() {
@@ -61,7 +64,10 @@ class MusicJourneyScreen(
 
     override fun stop() {
         alive = false
+        loadToken++
         binder.detach()
+        binder.clear()
+        if (!artIo.isShutdown) artIo.shutdownNow()
     }
 
     override fun view(): View {
@@ -72,6 +78,7 @@ class MusicJourneyScreen(
         contentHost = host
 
         val outerFrame = FrameLayout(act)
+        outerFrameRef = outerFrame
         val sv = ScrollView(act).apply {
             isFillViewport = true
             clipToPadding = false
@@ -79,7 +86,6 @@ class MusicJourneyScreen(
         scrollView = sv
         sv.addView(host)
 
-        val hills = PixelFooterHillsView(act, currentPalette)
         outerFrame.addView(
             sv,
             FrameLayout.LayoutParams(
@@ -87,21 +93,6 @@ class MusicJourneyScreen(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        // Subtle pixel hills anchored visually behind the bottom scroll area.
-        sv.setPadding(0, 0, 0, 0)
-
-        binder.bind { p ->
-            val jp = JourneyPalette.from(p)
-            currentPalette = jp
-            hills.palette = jp
-            applyDashboardSystemBars(act, DashboardColors.from(p))
-            outerFrame.background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(jp.bgTop, jp.bgBottom)
-            )
-            // Keep screen colors synchronized cleanly when album artwork changes.
-            refreshThemeOnly(host, jp)
-        }
 
         // Load real listening snapshot from SQLite immediately.
         snapshot = ListeningDatabase(act).queryJourneySnapshot(periodDays)
@@ -113,7 +104,63 @@ class MusicJourneyScreen(
             triggerBackgroundEnrich()
         }
 
+        // Populate vault artist artwork index off the main thread.
+        refreshVaultIndexAsync()
+
         return outerFrame
+    }
+
+    private fun bindChrome() {
+        val outer = outerFrameRef ?: return
+        val host = contentHost ?: return
+        binder.bind { p ->
+            val jp = JourneyPalette.from(p)
+            currentPalette = jp
+            applyDashboardSystemBars(act, DashboardColors.from(p))
+            outer.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(jp.bgTop, jp.bgBottom)
+            )
+            // Keep screen colors synchronized cleanly when album artwork changes.
+            refreshThemeOnly(host, jp)
+        }
+    }
+
+    private fun refreshVaultIndexAsync() {
+        if (artIo.isShutdown) return
+        try {
+            artIo.execute {
+                val map = HashMap<String, File>()
+                try {
+                    for (item in WallpaperVault.list(act)) {
+                        val k = item.artist.trim().lowercase(Locale.US)
+                        if (k.isNotEmpty() && !map.containsKey(k) && item.image.isFile) {
+                            map[k] = item.image
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                main.post {
+                    if (!alive) return@post
+                    vaultArtMap = map
+                    contentHost?.let { refreshArtistAvatars(it) }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun refreshArtistAvatars(root: View) {
+        if (root is ArtistAvatarView) {
+            val artistTag = root.tag as? String
+            if (!artistTag.isNullOrBlank() && root.artwork == null) {
+                loadArtistArtworkAsync(artistTag, root)
+            }
+        } else if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                refreshArtistAvatars(root.getChildAt(i))
+            }
+        }
     }
 
     private fun refreshThemeOnly(root: View, jp: JourneyPalette) {
@@ -150,23 +197,40 @@ class MusicJourneyScreen(
     }
 
     private fun refreshData(runAutoEnrich: Boolean = false) {
-        artIo.execute {
-            val loaded = ListeningDatabase(act).queryJourneySnapshot(periodDays)
-            main.post {
-                if (!alive) return@post
-                snapshot = loaded
-                if (selectedCountryCode != null && loaded.countries.none { it.code == selectedCountryCode }) {
-                    selectedCountryCode = loaded.countries.firstOrNull()?.code
-                } else if (selectedCountryCode == null) {
-                    selectedCountryCode = loaded.countries.firstOrNull()?.code
+        if (artIo.isShutdown) return
+        val myToken = ++loadToken
+        val reqPeriod = periodDays
+        try {
+            artIo.execute {
+                val loaded = ListeningDatabase(act).queryJourneySnapshot(reqPeriod)
+                val map = HashMap<String, File>()
+                try {
+                    for (item in WallpaperVault.list(act)) {
+                        val k = item.artist.trim().lowercase(Locale.US)
+                        if (k.isNotEmpty() && !map.containsKey(k) && item.image.isFile) {
+                            map[k] = item.image
+                        }
+                    }
+                } catch (_: Exception) {
                 }
-                contentHost?.let { host ->
-                    val y = scrollView?.scrollY ?: 0
-                    rebuild(host)
-                    scrollView?.post { scrollView?.scrollTo(0, y) }
+                main.post {
+                    if (!alive || myToken != loadToken) return@post
+                    vaultArtMap = map
+                    snapshot = loaded
+                    if (selectedCountryCode != null && loaded.countries.none { it.code == selectedCountryCode }) {
+                        selectedCountryCode = loaded.countries.firstOrNull()?.code
+                    } else if (selectedCountryCode == null) {
+                        selectedCountryCode = loaded.countries.firstOrNull()?.code
+                    }
+                    contentHost?.let { host ->
+                        val y = scrollView?.scrollY ?: 0
+                        rebuild(host)
+                        scrollView?.post { scrollView?.scrollTo(0, y) }
+                    }
+                    if (runAutoEnrich) triggerBackgroundEnrich()
                 }
-                if (runAutoEnrich) triggerBackgroundEnrich()
             }
+        } catch (_: Exception) {
         }
     }
 
@@ -215,6 +279,8 @@ class MusicJourneyScreen(
     private fun rebuild(host: LinearLayout) {
         val jp = currentPalette
         val data = snapshot ?: return
+        binder.clear()
+        bindChrome()
         host.removeAllViews()
 
         val root = LinearLayout(act).apply {
@@ -683,7 +749,9 @@ class MusicJourneyScreen(
                     setOnClickListener { showEditArtistDialog(artist) }
                 }.also { ui.pressFeedback(it, pressDepthDp = 2) }
 
-                val avatar = ArtistAvatarView(act, jp, jp.chartColors[idx % jp.chartColors.size], artist.name)
+                val avatar = ArtistAvatarView(act, jp, jp.chartColors[idx % jp.chartColors.size], artist.name).apply {
+                    tag = artist.name
+                }
                 loadArtistArtworkAsync(artist.name, avatar)
                 col.addView(avatar, LinearLayout.LayoutParams(ui.dp(50), ui.dp(50)))
 
@@ -1016,8 +1084,7 @@ class MusicJourneyScreen(
             .setTitle("Journey Metadata")
             .setMessage(msg)
             .setPositiveButton("Refresh from MusicBrainz") { _, _ ->
-                Toast.makeText(act, "Looking up missing artist metadata…", Toast.LENGTH_SHORT).show()
-                MusicMetadataEnricher.enrichMissingBatch(
+                val started = MusicMetadataEnricher.enrichMissingBatch(
                     ctx = act,
                     maxCount = 20,
                     forceRetry = true,
@@ -1032,6 +1099,11 @@ class MusicJourneyScreen(
                         }
                     }
                 )
+                Toast.makeText(
+                    act,
+                    if (started) "Looking up missing artist metadata…" else "Already refreshing metadata…",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             .setNeutralButton("Edit Artists") { _, _ -> showAllArtistsDialog(data) }
             .setNegativeButton("Close", null)
@@ -1040,8 +1112,9 @@ class MusicJourneyScreen(
 
     private fun loadArtistArtworkAsync(artistName: String, target: ArtistAvatarView) {
         val key = artistName.trim().lowercase(Locale.US)
-        if (artCache.containsKey(key)) {
-            target.artwork = artCache[key]
+        val cached = artCache[key]
+        if (cached != null && !cached.isRecycled) {
+            target.artwork = cached
             return
         }
         val now = ArtState.now
@@ -1050,21 +1123,17 @@ class MusicJourneyScreen(
             target.artwork = now.art
             return
         }
-        artIo.execute {
-            val found: Bitmap? = try {
-                val match = WallpaperVault.list(act).firstOrNull {
-                    it.artist.trim().equals(artistName.trim(), ignoreCase = true)
+        val file = vaultArtMap[key] ?: return
+        if (artIo.isShutdown) return
+        try {
+            artIo.execute {
+                val found = if (file.isFile) decodeSmall(file, 180) else null
+                artCache[key] = found
+                if (found != null && alive) {
+                    main.post { target.artwork = found }
                 }
-                if (match != null && match.image.isFile) {
-                    decodeSmall(match.image, 180)
-                } else null
-            } catch (_: Exception) {
-                null
             }
-            artCache[key] = found
-            if (found != null && alive) {
-                main.post { target.artwork = found }
-            }
+        } catch (_: Exception) {
         }
     }
 

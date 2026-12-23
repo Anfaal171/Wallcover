@@ -55,7 +55,7 @@ object TypographyRenderer {
         val clean = cleanTitle(title)
         if (cfg.enabled && clean.isNotBlank() && !isAd(title, artist, album)) {
             try {
-                val pk = key + "|" + w + "x" + h
+                val pk = key + "|" + art.width + "|" + w + "x" + h
                 val profile = profiles.get(pk) ?: analyze(frame).also { profiles.put(pk, it) }
                 val preset = if (cfg.font != "auto") TypoPresets.byId(cfg.font) else null
                 val design = if (preset != null) {
@@ -190,7 +190,7 @@ object TypographyRenderer {
 
         val gapPx = d.gap * tSize
         val ruleH = 0.010f * w
-        val hasRule = artistL != null
+        val hasRule = artistL != null && d.rule != 0
         val ruleBlock = if (hasRule) ruleH + gapPx else 0f
         val artistH = artistL?.height?.toFloat() ?: 0f
         val blockH = titleL.height + (if (artistL != null) gapPx + ruleBlock + artistH else 0f)
@@ -215,6 +215,12 @@ object TypographyRenderer {
         val y0 = place.t * h
         val canvas = Canvas(frame)
 
+        // Apply optional preset tilt around the text block center so previews match thumbnails.
+        val blockSave = canvas.save()
+        if (d.tilt != 0f) {
+            canvas.rotate(d.tilt, x0 + bwPx / 2f, y0 + blockH / 2f)
+        }
+
         // subtle plate behind the text, only when a cover is too busy to read it
         if (colors.plate != 0) {
             val pp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -224,8 +230,8 @@ object TypographyRenderer {
         }
 
         // title
-        tp.color = withA(colors.title, cfg.opacity.coerceIn(0, 100) / 100f)
         val opacity = cfg.opacity.coerceIn(0, 100) / 100f
+        tp.color = withA(colors.title, opacity)
         if (colors.shadow && opacity > 0f) {
             tp.setShadowLayer(0.008f * w, 0f, 0.004f * w, withA(colors.shadowColor, opacity))
         } else {
@@ -236,24 +242,29 @@ object TypographyRenderer {
         titleL.draw(canvas)
         canvas.restore()
 
-        // The selected design controls whether a divider appears.
-        if (hasRule && d.rule != 0) {
+        // The selected design controls whether a divider appears, aligned with the text block.
+        if (hasRule) {
             val rp = Paint(Paint.ANTI_ALIAS_FLAG)
-            rp.color = withA(colors.title, 0.9f * cfg.opacity.coerceIn(0, 100) / 100f)
+            rp.color = withA(colors.title, 0.9f * opacity)
             val ry = y0 + titleL.height + gapPx
             val ruleWidth = when (d.rule) {
                 2 -> 0.20f * w
                 3 -> 0.32f * w
                 4 -> 0.16f * w
                 else -> 0.12f * w
+            }.coerceAtMost(bwPx.toFloat())
+            val rx = when (normal) {
+                Layout.Alignment.ALIGN_CENTER -> x0 + (bwPx - ruleWidth) / 2f
+                Layout.Alignment.ALIGN_OPPOSITE -> x0 + (bwPx - ruleWidth)
+                else -> x0
             }
-            canvas.drawRect(x0, ry, x0 + ruleWidth, ry + ruleH, rp)
-            if (d.rule == 4) canvas.drawRect(x0, ry + ruleH * 1.8f, x0 + ruleWidth, ry + ruleH * 2.8f, rp)
+            canvas.drawRect(rx, ry, rx + ruleWidth, ry + ruleH, rp)
+            if (d.rule == 4) canvas.drawRect(rx, ry + ruleH * 1.8f, rx + ruleWidth, ry + ruleH * 2.8f, rp)
         }
 
         // artist
         if (artistL != null) {
-            ap.color = withA(colors.artist, d.artistAlpha * cfg.opacity.coerceIn(0, 100) / 100f)
+            ap.color = withA(colors.artist, d.artistAlpha * opacity)
             if (colors.shadow && opacity > 0f) {
                 ap.setShadowLayer(0.006f * w, 0f, 0.003f * w, withA(colors.shadowColor, opacity))
             } else {
@@ -264,5 +275,7 @@ object TypographyRenderer {
             artistL.draw(canvas)
             canvas.restore()
         }
+
+        canvas.restoreToCount(blockSave)
     }
 }

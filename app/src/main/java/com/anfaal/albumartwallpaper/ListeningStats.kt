@@ -466,7 +466,7 @@ class ListeningDatabase(context: Context) :
 
         val periodRows = allRows.filter { it.startedAt >= cutoff && it.startedAt <= nowMs + 60_000L }
         val totalPlays = periodRows.size
-        val totalMs = allSpans.sumOf { (minOf(it.end, nowMs) - maxOf(it.start, cutoff)).coerceAtLeast(0L) }
+        val totalMs = allSpans.sumOf { (minOf(it.end, nowMs + 60_000L) - maxOf(it.start, cutoff)).coerceAtLeast(0L) }
             .let { spanSum -> if (spanSum > 0L) spanSum else periodRows.sumOf { it.durationMs } }
 
         // Group countries
@@ -572,8 +572,8 @@ class ListeningDatabase(context: Context) :
 
         val untaggedArtistsCount = allArtists.count { it.country.isBlank() || it.genre.isBlank() }
 
-        // Monthly timeline (last 6 months for smooth readable chart, or 12 months when 12-month filter active)
-        val monthCount = if (periodDays >= 300) 6 else 6
+        // Monthly timeline (last 6 months for clean readable chart spacing matching the reference)
+        val monthCount = 6
         val monthFmt = java.text.SimpleDateFormat("MMM", Locale.getDefault())
         val monthDetailFmt = java.text.SimpleDateFormat("MMM yyyy", Locale.getDefault())
         val monthly = ArrayList<TimelinePoint>()
@@ -691,17 +691,15 @@ class ListeningDatabase(context: Context) :
         if (items.isEmpty() || total <= 0) return emptyList()
         val out = ArrayList<ShareStat>()
         val direct = if (items.size > maxDirect + 1) items.take(maxDirect) else items.take(maxDirect + 1)
-        var usedPlays = 0
         for (item in direct) {
             val plays = item.third.first
-            usedPlays += plays
             out.add(
                 ShareStat(
                     code = item.first,
                     label = item.second,
                     plays = plays,
                     durationMs = item.third.second,
-                    pct = Math.round(plays * 100f / total).toInt().coerceAtLeast(1)
+                    pct = Math.round(plays * 100f / total).toInt().coerceAtLeast(0)
                 )
             )
         }
@@ -710,13 +708,14 @@ class ListeningDatabase(context: Context) :
             val restPlays = rest.sumOf { it.third.first }
             val restMs = rest.sumOf { it.third.second }
             if (restPlays > 0) {
+                val remainder = (100 - out.sumOf { it.pct }).coerceAtLeast(0)
                 out.add(
                     ShareStat(
                         code = "OTHERS",
                         label = "Others",
                         plays = restPlays,
                         durationMs = restMs,
-                        pct = (100 - out.sumOf { it.pct }).coerceAtLeast(1)
+                        pct = remainder
                     )
                 )
             }

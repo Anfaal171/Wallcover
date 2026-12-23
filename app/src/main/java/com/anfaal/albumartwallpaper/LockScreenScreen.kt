@@ -836,11 +836,8 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         previewPrevIcon.iconColor = pal.text
         previewNextIcon.iconColor = pal.text
 
-        previewPlayBtn.removeAllViews()
-        previewPlayIcon = LockScreenIconView(act, if (hasSong && n.isPlaying) 2 else 3).apply {
-            iconColor = pal.onAccent
-        }
-        previewPlayBtn.addView(previewPlayIcon, FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER))
+        previewPlayIcon.kind = if (hasSong && n.isPlaying) 2 else 3
+        previewPlayIcon.iconColor = pal.onAccent
 
         val now = Date()
         previewClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)

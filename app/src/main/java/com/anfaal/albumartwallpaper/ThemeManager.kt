@@ -75,6 +75,10 @@ class ThemeBinder {
         apply(ThemeManager.shown)
     }
 
+    fun clear() {
+        appliers.clear()
+    }
+
     fun reapply() {
         val p = ThemeManager.shown
         for (a in appliers) a(p)
@@ -193,8 +197,9 @@ object ThemeManager {
         }
 
         val art = snap.art ?: return appearancePalette(dark)
+        val swatchKey = "${snap.key}|${art.width}x${art.height}"
 
-        val swatches = swatchCache.get(snap.key) ?: run {
+        val swatches = swatchCache.get(swatchKey) ?: run {
             val small = Bitmap.createScaledBitmap(art, 48, 48, true)
             val px = IntArray(48 * 48)
 
@@ -203,7 +208,7 @@ object ThemeManager {
             if (small !== art) small.recycle()
 
             val extracted = ThemeMaker.extract(px)
-            swatchCache.put(snap.key, extracted)
+            swatchCache.put(swatchKey, extracted)
             extracted
         }
 
