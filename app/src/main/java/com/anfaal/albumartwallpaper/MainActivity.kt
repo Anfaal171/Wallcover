@@ -801,7 +801,7 @@ class MainActivity : Activity() {
         }
         contentHost = host
         setContentView(host)
-        ui.staggerEnter(frame, baseDelayMs = 40L, distanceDp = 22)
+        ui.staggerEnter(frame, baseDelayMs = 0L, distanceDp = 16)
     }
 
     private fun resetTransforms(view: View) {
@@ -827,6 +827,8 @@ class MainActivity : Activity() {
         screen?.stop()
         screen = s
         val page = s.view()
+        page.isClickable = true
+        page.isFocusable = true
         resetTransforms(page)
 
         // Remove any stale intermediate views if user tapped rapidly mid-transition.
@@ -850,10 +852,11 @@ class MainActivity : Activity() {
             ?: resources.displayMetrics.widthPixels.toFloat()
         val ease = ui.easeOut()
 
+        // Move the entire page cleanly as one unit so the header never lags behind.
         page.translationX = width
         page.animate()
             .translationX(0f)
-            .setDuration(360L)
+            .setDuration(280L)
             .setInterpolator(ease)
             .withEndAction {
                 if (token != transitionToken) return@withEndAction
@@ -868,16 +871,12 @@ class MainActivity : Activity() {
         if (outgoing != null) {
             outgoing.animate().cancel()
             outgoing.animate()
-                .translationX(-width * 0.22f)
-                .scaleX(0.95f)
-                .scaleY(0.95f)
-                .alpha(0.72f)
-                .setDuration(320L)
+                .translationX(-width * 0.24f)
+                .alpha(0.82f)
+                .setDuration(280L)
                 .setInterpolator(ease)
                 .start()
         }
-
-        ui.staggerEnter(page, baseDelayMs = 80L, distanceDp = 24)
     }
 
     private fun showHome() {
@@ -930,16 +929,14 @@ class MainActivity : Activity() {
         val ease = ui.easeOut()
 
         home.animate().cancel()
-        home.translationX = -width * 0.22f
-        home.scaleX = 0.95f
-        home.scaleY = 0.95f
-        home.alpha = 0.72f
+        home.translationX = -width * 0.24f
+        home.scaleX = 1f
+        home.scaleY = 1f
+        home.alpha = 0.82f
         home.animate()
             .translationX(0f)
-            .scaleX(1f)
-            .scaleY(1f)
             .alpha(1f)
-            .setDuration(340L)
+            .setDuration(260L)
             .setInterpolator(ease)
             .start()
 
@@ -947,19 +944,19 @@ class MainActivity : Activity() {
             outgoing.animate().cancel()
             outgoing.animate()
                 .translationX(width)
-                .setDuration(300L)
+                .setDuration(260L)
                 .setInterpolator(ease)
                 .withEndAction {
                     if (token != transitionToken) return@withEndAction
                     resetTransforms(home)
                     if (outgoing.parent === host) host.removeView(outgoing)
+                    refresh()
                 }
                 .start()
         } else {
             resetTransforms(home)
+            refresh()
         }
-
-        refresh()
     }
 
     @Suppress("DEPRECATION")

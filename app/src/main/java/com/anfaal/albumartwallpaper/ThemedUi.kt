@@ -178,8 +178,8 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
                     .translationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setStartDelay(baseDelayMs + index * 42L)
-                    .setDuration(360L)
+                    .setStartDelay(baseDelayMs + index * 28L)
+                    .setDuration(260L)
                     .setInterpolator(easeOut())
                     .start()
             }
