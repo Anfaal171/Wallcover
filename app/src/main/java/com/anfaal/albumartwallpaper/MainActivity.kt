@@ -332,28 +332,33 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, ui.dp(12))
         }
-        // The custom C is the first character of the wordmark: C + "overwall".
-        val brandInitial = ImageView(this).apply {
-            setImageResource(R.drawable.coverwall_initial_c)
+        // Use the rounded dark C monogram mark alongside the exact Coverwall wordmark.
+        val brandIcon = ImageView(this).apply {
+            setImageResource(R.drawable.coverwall_brand_icon)
             contentDescription = null
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         brandRow.addView(
-            brandInitial,
-            LinearLayout.LayoutParams(ui.dp(48), ui.dp(46)).apply {
-                rightMargin = ui.dp(1)
+            brandIcon,
+            LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)).apply {
+                rightMargin = ui.dp(11)
             }
         )
-        val brandName = TextView(this).apply {
-            text = "overwall"
-            textSize = 25f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            includeFontPadding = false
-            letterSpacing = -0.035f
-            setPadding(0, 0, 0, ui.dp(1))
+        val wordmarkHeightDp = 22
+        val wordmarkWidthDp = (wordmarkHeightDp * 594f / 94f).toInt()
+        val brandWordmark = ImageView(this).apply {
+            setImageResource(R.drawable.coverwall_wordmark)
+            contentDescription = getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(0, ui.dp(1), 0, 0)
         }
-        binder.bind { p -> brandName.setTextColor(p.text) }
-        brandRow.addView(brandName)
+        binder.bind { p ->
+            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(p.text)
+        }
+        brandRow.addView(
+            brandWordmark,
+            LinearLayout.LayoutParams(ui.dp(wordmarkWidthDp), ui.dp(wordmarkHeightDp))
+        )
         root.addView(brandRow, ui.mw())
 
         val hero = FrameLayout(this)
