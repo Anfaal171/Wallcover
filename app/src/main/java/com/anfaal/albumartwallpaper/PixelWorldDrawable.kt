@@ -11,6 +11,7 @@ import android.os.SystemClock
 /** Calm pixel-sky backdrop. Content panels stay readable while the palette changes. */
 class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
     private val paint = Paint().apply { isAntiAlias = false }
+    private var drawableAlpha = 255
     private var running = false
     private val startMs = SystemClock.uptimeMillis()
 
@@ -70,19 +71,25 @@ class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
         val elapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000f
         if (isVisible && callback != null && !running) startDriftIfNeeded()
 
+        // Reset alpha every frame: paint.color = cloud below overwrites paint.alpha,
+        // which otherwise made the sky gradient translucent after frame 1.
         paint.style = Paint.Style.FILL
+        paint.color = 0xFF000000.toInt()
+        paint.alpha = drawableAlpha
         paint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            palette.bgTop,
-            mixArgb(palette.bgTop, palette.bgBottom, 0.34f),
+            palette.bgTop or 0xFF000000.toInt(),
+            mixArgb(palette.bgTop, palette.bgBottom, 0.34f) or 0xFF000000.toInt(),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(b, paint)
         paint.shader = null
 
         val cloud = cloudColor(palette)
+        val cloudAlpha = ((cloud ushr 24) and 255) * drawableAlpha / 255
         fun pixels(x: Float, y: Float, cellSize: Float, rows: List<String>) {
             paint.color = cloud
+            paint.alpha = cloudAlpha
             rows.forEachIndexed { iy, row ->
                 row.forEachIndexed { ix, bit ->
                     if (bit == '1') {
@@ -109,7 +116,7 @@ class PixelWorldDrawable(private var palette: AppPalette) : Drawable() {
         pixels(wrapX(0.42f, 0.075f, 7 * smlCell), h * 0.028f, smlCell, smallCloud)
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setAlpha(alpha: Int) { drawableAlpha = alpha.coerceIn(0, 255); invalidateSelf() }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.OPAQUE
