@@ -534,6 +534,118 @@ object Designer {
     }
 }
 
+class TypoPreset(
+    val id: String,
+    val number: String,
+    val label: String,
+    val sampleTitle: String,
+    val sampleArtist: String,
+    val buildDesign: () -> Design
+)
+
+object TypoPresets {
+    val all: List<TypoPreset> = listOf(
+        TypoPreset("editorial", "01", "Editorial", "Thirike", "SUSHIN SHYAM") {
+            Design(
+                TypeStyle.EDITORIAL, "dmserif_i", "poppins_m",
+                false, true, 0.115f, 0.028f, -0.01f, 0.18f, 0.96f, 2,
+                intArrayOf(0), floatArrayOf(0.70f, 0.50f, 0.30f),
+                0.86f, 1, false, 0f, 0.32f, 0.94f
+            )
+        },
+        TypoPreset("modern", "02", "Modern", "ABOUT YOU", "THE 1975") {
+            Design(
+                TypeStyle.HIPHOP, "archivo", "syncopate",
+                true, true, 0.110f, 0.025f, 0.01f, 0.20f, 0.94f, 2,
+                intArrayOf(1), floatArrayOf(0.60f, 0.50f, 0.72f),
+                0.86f, 4, false, 0f, 0.26f, 0.92f
+            )
+        },
+        TypoPreset("retrowave", "03", "Retro Wave", "Midnight City", "NEON HEARTS") {
+            Design(
+                TypeStyle.ELECTRONIC, "shrikhand", "syncopate",
+                false, true, 0.105f, 0.024f, 0f, 0.22f, 0.94f, 2,
+                intArrayOf(1), floatArrayOf(0.62f, 0.50f, 0.74f),
+                0.86f, 0, true, -3f, 0.28f, 0.96f
+            )
+        },
+        TypoPreset("brutalist", "04", "Brutalist", "CONCRETE KINGS", "RICO VANDAL") {
+            Design(
+                TypeStyle.HIPHOP, "anton", "archivo",
+                true, true, 0.155f, 0.026f, 0.02f, 0.10f, 0.88f, 2,
+                intArrayOf(1, 0), floatArrayOf(0.62f, 0.70f, 0.50f),
+                0.86f, 0, false, 0f, 0.18f, 0.95f
+            )
+        },
+        TypoPreset("signature", "05", "Signature", "Golden Hour", "THE VELVET SUN") {
+            Design(
+                TypeStyle.EDITORIAL, "crimson_i", "poppins_l",
+                false, true, 0.125f, 0.025f, 0.01f, 0.18f, 0.95f, 2,
+                intArrayOf(1), floatArrayOf(0.56f, 0.68f, 0.44f),
+                0.84f, 0, false, -2f, 0.28f, 0.90f
+            )
+        },
+        TypoPreset("classical", "06", "Classical", "SONATA NO. 14", "LENA HARTMANN") {
+            Design(
+                TypeStyle.CLASSICAL, "marcellus", "crimson_i",
+                true, false, 0.088f, 0.032f, 0.16f, 0.04f, 1.15f, 2,
+                intArrayOf(1), floatArrayOf(0.60f, 0.72f, 0.48f),
+                0.86f, 2, false, 0f, 0.36f, 0.92f
+            )
+        },
+        TypoPreset("minimal", "07", "Minimal", "— Void", "AARON MAY") {
+            Design(
+                TypeStyle.MINIMAL, "poppins_m", "poppins_xl",
+                false, true, 0.088f, 0.026f, -0.01f, 0.14f, 1.05f, 2,
+                intArrayOf(0), floatArrayOf(0.74f, 0.58f, 0.32f),
+                0.80f, 0, false, 0f, 0.28f, 0.84f
+            )
+        },
+        TypoPreset("glitch", "08", "Glitch", "ERROR 404", "NEON MAZE") {
+            Design(
+                TypeStyle.ELECTRONIC, "michroma", "syncopate_b",
+                true, true, 0.092f, 0.024f, 0.08f, 0.24f, 1.02f, 2,
+                intArrayOf(1), floatArrayOf(0.62f, 0.50f, 0.74f),
+                0.88f, 3, true, -2f, 0.38f, 0.95f
+            )
+        },
+        TypoPreset("vintage", "09", "Vintage", "Summer Haze", "THE NOMADS") {
+            Design(
+                TypeStyle.VINTAGE, "dmserif_i", "righteous",
+                false, true, 0.112f, 0.026f, 0f, 0.14f, 0.96f, 2,
+                intArrayOf(1), floatArrayOf(0.60f, 0.70f, 0.46f),
+                0.84f, 4, false, -2f, 0.28f, 0.92f
+            )
+        },
+        TypoPreset("neogrotesk", "10", "Neo Grotesk", "NIGHT DRIVE", "BLOOMFIELD") {
+            Design(
+                TypeStyle.ELECTRONIC, "syncopate_b", "poppins_m",
+                true, true, 0.095f, 0.026f, 0.04f, 0.22f, 0.96f, 2,
+                intArrayOf(1, 0), floatArrayOf(0.56f, 0.70f, 0.44f),
+                0.86f, 3, false, -5f, 0.32f, 0.95f
+            )
+        },
+        TypoPreset("dreamscape", "11", "Dreamscape", "Dream State", "MIRA") {
+            Design(
+                TypeStyle.AMBIENT, "abril", "poppins_xl",
+                false, true, 0.105f, 0.025f, 0.02f, 0.36f, 1.04f, 2,
+                intArrayOf(1), floatArrayOf(0.58f, 0.46f, 0.70f),
+                0.84f, 1, true, 0f, 0.36f, 0.88f
+            )
+        },
+        TypoPreset("kinetic", "12", "Kinetic", "RUN AWAY", "THE OUTRUNNERS") {
+            Design(
+                TypeStyle.HIPHOP, "anton", "audiowide",
+                true, true, 0.145f, 0.025f, 0.02f, 0.14f, 0.88f, 2,
+                intArrayOf(1), floatArrayOf(0.56f, 0.68f, 0.46f),
+                0.86f, 3, true, -7f, 0.24f, 0.96f
+            )
+        }
+    )
+
+    fun byId(id: String): TypoPreset? = all.firstOrNull { it.id == id }
+}
+
 // Placement and colour
 
 class Place(val l: Float, val t: Float, val align: Int, val cost: Float)

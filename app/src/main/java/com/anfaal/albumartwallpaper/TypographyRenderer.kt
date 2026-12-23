@@ -57,11 +57,17 @@ object TypographyRenderer {
             try {
                 val pk = key + "|" + w + "x" + h
                 val profile = profiles.get(pk) ?: analyze(frame).also { profiles.put(pk, it) }
-                val selectedStyle = StyleSelector.choose(profile, MetaHints.boosts(clean, artist, album))
-                val design = Designer.design(selectedStyle, profile)
+                val preset = if (cfg.font != "auto") TypoPresets.byId(cfg.font) else null
+                val design = if (preset != null) {
+                    preset.buildDesign()
+                } else {
+                    val autoStyle = StyleSelector.choose(profile, MetaHints.boosts(clean, artist, album))
+                    Designer.design(autoStyle, profile)
+                }
+                val selectedStyle = design.style
                 draw(ctx, frame, profile, clean, artist, cfg, design)
                 style = selectedStyle
-                fontLabel = Fonts.byId(design.titleFont).label
+                fontLabel = preset?.label ?: Fonts.byId(design.titleFont).label
             } catch (t: Throwable) {
                 t.printStackTrace()
             }
@@ -149,8 +155,10 @@ object TypographyRenderer {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
         tp.typeface = typeface(ctx, d.titleFont)
         tp.letterSpacing = d.titleTrack
+        // On portrait wallpapers baseDim == w; on wide preview cards it prevents oversized vertical clipping.
+        val baseDim = min(w, h * 1.45f)
         val scale = cfg.size.coerceIn(50, 150) / 100f
-        var tSize = d.titleSize * w * scale
+        var tSize = d.titleSize * baseDim * scale
         val tMin = tSize * 0.35f
         tp.textSize = tSize
         var tl = layout(titleText, tp, maxW, normal, d.lineMult, Int.MAX_VALUE)
@@ -164,7 +172,7 @@ object TypographyRenderer {
         val ap = TextPaint(Paint.ANTI_ALIAS_FLAG)
         ap.typeface = typeface(ctx, d.artistFont)
         ap.letterSpacing = d.artistTrack
-        var aSize = d.artistSize * w * scale
+        var aSize = d.artistSize * baseDim * scale
         val aMin = aSize * 0.5f
         ap.textSize = aSize
         var al = layout(artistText, ap, maxW, normal, 1f, Int.MAX_VALUE)
