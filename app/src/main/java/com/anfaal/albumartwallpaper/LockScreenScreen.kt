@@ -32,22 +32,6 @@ import java.util.Locale
 
 class LockScreenScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
 
-    private object Palette {
-        val BG_TOP = 0xFF17131F.toInt()
-        val BG_MID = 0xFF12101A.toInt()
-        val BG_BOTTOM = 0xFF0C0D14.toInt()
-        val SURFACE = 0xFF151D2C.toInt()
-        val STROKE = 0xFF354460.toInt()
-        val SHADOW = 0xFF080D18.toInt()
-        val WELL = 0xFF1E273A.toInt()
-        val WELL_STROKE = 0xFF2E3D59.toInt()
-        val PINK = 0xFFFA45A7.toInt()
-        val GREEN = 0xFFB9E88A.toInt()
-        val GREEN_INK = 0xFF14230B.toInt()
-        val TEXT = 0xFFF5F6FA.toInt()
-        val DIM = 0xFFAEB6C6.toInt()
-    }
-
     private class StyleCell(
         val styleId: Int,
         val frame: FrameLayout,
@@ -60,6 +44,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
     private val ui = ThemedUi(act, binder)
     private val handler = Handler(Looper.getMainLooper())
     private var cfg: LockScreenConfig = LockScreenSettings.load(act)
+    private var latestDc: DashboardColors = DashboardColors.from(ThemeManager.shown)
     private val styleCells = ArrayList<StyleCell>()
     private var sampleArt: Bitmap? = null
     private var currentLyrics = LyricsResult()
@@ -142,27 +127,11 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         Typeface.create("sans-serif-condensed", Typeface.BOLD)
     }
 
-    private fun cardBg(radiusDp: Int = 12): android.graphics.drawable.LayerDrawable {
-        val r = ui.dp(radiusDp).toFloat()
-        val shadow = GradientDrawable().apply {
-            setColor(Palette.SHADOW)
-            cornerRadius = r
-        }
-        val panel = GradientDrawable().apply {
-            setColor(Palette.SURFACE)
-            cornerRadius = r
-            setStroke(ui.dp(1), Palette.STROKE)
-        }
-        return android.graphics.drawable.LayerDrawable(arrayOf(shadow, panel)).apply {
-            setLayerInset(1, 0, 0, 0, ui.dp(4))
-        }
-    }
+    private fun cardBg(dc: DashboardColors, radiusDp: Int = 12): android.graphics.drawable.LayerDrawable =
+        makeDashboardCardDrawable(dc, ui::dp, act.resources.displayMetrics.density, radiusDp, 4)
 
-    private fun wellBg(): GradientDrawable = GradientDrawable().apply {
-        setColor(Palette.WELL)
-        cornerRadius = ui.dp(10).toFloat()
-        setStroke(ui.dp(1), Palette.WELL_STROKE)
-    }
+    private fun wellBg(dc: DashboardColors): GradientDrawable =
+        makeDashboardWellDrawable(dc, ui::dp, 10)
 
     private fun notifListenerOn(): Boolean =
         Settings.Secure.getString(act.contentResolver, "enabled_notification_listeners")
@@ -175,12 +144,14 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
     }
 
     private fun build(): View {
-        act.window.statusBarColor = Palette.BG_TOP
-        act.window.navigationBarColor = Palette.BG_BOTTOM
-        @Suppress("DEPRECATION")
-        act.window.decorView.systemUiVisibility = 0
-
         styleCells.clear()
+
+        // Keep latestDc updated before dependent binders run.
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            latestDc = dc
+            applyDashboardSystemBars(act, dc)
+        }
 
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -203,13 +174,16 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         )
         val wmH = 18
         val wmW = (wmH * 594f / 94f).toInt()
+        val brandWordmark = ImageView(act).apply {
+            setImageResource(R.drawable.coverwall_wordmark)
+            contentDescription = act.getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        binder.bind { p ->
+            brandWordmark.imageTintList = ColorStateList.valueOf(DashboardColors.from(p).text)
+        }
         brandRow.addView(
-            ImageView(act).apply {
-                setImageResource(R.drawable.coverwall_wordmark)
-                contentDescription = act.getString(R.string.app_name)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                imageTintList = ColorStateList.valueOf(Palette.TEXT)
-            },
+            brandWordmark,
             LinearLayout.LayoutParams(ui.dp(wmW), ui.dp(wmH))
         )
         root.addView(brandRow, ui.mw())
@@ -219,7 +193,6 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             text = "‹   COVERWALL"
             textSize = 9.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             letterSpacing = 0.04f
             includeFontPadding = false
             setPadding(0, ui.dp(2), ui.dp(16), ui.dp(10))
@@ -230,6 +203,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
                 onClose()
             }
         }
+        binder.bind { p -> back.setTextColor(DashboardColors.from(p).text) }
         ui.pressFeedback(back, pressDepthDp = 2)
         root.addView(back, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP))
 
@@ -238,14 +212,17 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             text = "NEW FEATURE"
             textSize = 9.5f
             typeface = ui.font(true)
-            setTextColor(Palette.PINK)
             letterSpacing = 0.08f
             includeFontPadding = false
             setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5))
-            background = GradientDrawable().apply {
-                setColor(0xFF1F1625.toInt())
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            badge.setTextColor(dc.accent)
+            badge.background = GradientDrawable().apply {
+                setColor(dc.tipBg)
                 cornerRadius = ui.dp(999).toFloat()
-                setStroke(ui.dp(1), Palette.PINK)
+                setStroke(ui.dp(1), dc.accent)
             }
         }
         root.addView(badge, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
@@ -253,25 +230,29 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         })
 
         // Heading
-        root.addView(TextView(act).apply {
+        val headingTv = TextView(act).apply {
             text = "SMART\nLOCK SCREEN\nCONTEXT"
             textSize = 18f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
             setLineSpacing(0f, 1.18f)
             setPadding(0, 0, 0, ui.dp(8))
-        })
-
-        root.addView(TextView(act).apply {
+        }
+        val subtitleTv = TextView(act).apply {
             text = "TURN YOUR LOCK SCREEN INTO A RICH MUSIC EXPERIENCE."
             textSize = 11f
             typeface = ui.font(true)
-            setTextColor(Palette.DIM)
             letterSpacing = 0.05f
             setLineSpacing(0f, 1.18f)
             setPadding(0, 0, 0, ui.dp(16))
-        })
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            headingTv.setTextColor(dc.text)
+            subtitleTv.setTextColor(dc.textDim)
+        }
+        root.addView(headingTv)
+        root.addView(subtitleTv)
 
         // Live Lock Screen Preview (phone-frame mockup)
         root.addView(buildLivePreview(), LinearLayout.LayoutParams(ui.dp(248), ui.dp(412)).apply {
@@ -280,14 +261,15 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         })
 
         // Alternative Preview Styles row (3 mini cards inspired by the reference)
-        root.addView(TextView(act).apply {
+        val styleHeadingTv = TextView(act).apply {
             text = "LOCK SCREEN STYLE"
             textSize = 10.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
             setPadding(ui.dp(2), 0, 0, ui.dp(10))
-        })
+        }
+        binder.bind { p -> styleHeadingTv.setTextColor(DashboardColors.from(p).text) }
+        root.addView(styleHeadingTv)
         val styleRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             LockScreenSettings.STYLE_HORIZON to "01. Horizon",
@@ -305,7 +287,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             )
         }
         root.addView(styleRow, ui.mw(0, 16))
-        refreshStyleSelection()
+        binder.bind { refreshStyleSelection() }
 
         // 4 Independent Feature Toggle Cards
         root.addView(
@@ -336,7 +318,6 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         // Master Enable + Permissions + Launch Live View card
         val actionCard = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = cardBg(14)
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(18))
         }
         val enableRow = LinearLayout(act).apply {
@@ -344,26 +325,23 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             gravity = Gravity.CENTER_VERTICAL
         }
         val enableText = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        enableText.addView(TextView(act).apply {
+        val enableTitleTv = TextView(act).apply {
             text = "LOCK SCREEN NOTIFICATION"
             textSize = 10f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
-        })
-        enableText.addView(TextView(act).apply {
+        }
+        val enableSubTv = TextView(act).apply {
             text = "Shows quick launch & playback controls without affecting device security."
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(Palette.DIM)
             setPadding(0, ui.dp(4), ui.dp(8), 0)
-        })
+        }
+        enableText.addView(enableTitleTv)
+        enableText.addView(enableSubTv)
         enableRow.addView(enableText, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val masterSw = Switch(act).apply {
             isChecked = cfg.enabled
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFD0D5E0.toInt()))
-            trackTintList = ColorStateList(states, intArrayOf(Palette.PINK, 0xFF394254.toInt()))
             setOnCheckedChangeListener { _, on ->
                 cfg = cfg.copy(enabled = on)
                 saveAndApply()
@@ -375,7 +353,6 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         permStatusTv = TextView(act).apply {
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(Palette.DIM)
             setPadding(0, ui.dp(10), 0, ui.dp(8))
         }
         actionCard.addView(permStatusTv)
@@ -383,10 +360,8 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         permActionBtn = TextView(act).apply {
             textSize = 11.5f
             typeface = ui.font(true)
-            setTextColor(Palette.GREEN_INK)
             gravity = Gravity.CENTER
             setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
-            background = ui.rounded(Palette.GREEN, 8)
             isClickable = true
             isFocusable = true
             visibility = View.GONE
@@ -398,28 +373,47 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             text = "Open Live Lock Screen"
             textSize = 13.5f
             typeface = ui.font(true)
-            setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(ui.dp(16), ui.dp(13), ui.dp(16), ui.dp(13))
-            background = ui.rounded(Palette.PINK, 10)
             isClickable = true
             isFocusable = true
             setOnClickListener {
                 act.startActivity(Intent(act, LockScreenActivity::class.java))
             }
         }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            actionCard.background = cardBg(dc, 14)
+            enableTitleTv.setTextColor(dc.text)
+            enableSubTv.setTextColor(dc.textDim)
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            masterSw.thumbTintList = ColorStateList(states, intArrayOf(dc.onAccent, mixArgb(dc.cardFill, dc.text, 0.72f)))
+            masterSw.trackTintList = ColorStateList(states, intArrayOf(dc.accent, dc.trackBg))
+            permActionBtn.setTextColor(dc.greenInk)
+            permActionBtn.background = ui.rounded(dc.greenDone, 8)
+            launchBtn.setTextColor(dc.onAccent)
+            launchBtn.background = ui.rounded(dc.accent, 10)
+            refreshPermissions()
+        }
         ui.pressFeedback(launchBtn, pressDepthDp = 2)
         actionCard.addView(launchBtn, ui.mw(4, 0))
         root.addView(actionCard, ui.mw())
 
         val sv = ScrollView(act).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Palette.BG_TOP, Palette.BG_MID, Palette.BG_BOTTOM)
-            )
             isFillViewport = true
             clipToPadding = false
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            sv.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    dc.bgTop or 0xFF000000.toInt(),
+                    dc.bgMid or 0xFF000000.toInt(),
+                    dc.bgBottom or 0xFF000000.toInt()
+                )
+            )
         }
         sv.addView(root)
 
@@ -438,47 +432,53 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         val row = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = cardBg(12)
             setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(15))
         }
+        val glyphTv = TextView(act).apply {
+            text = glyph
+            textSize = if (glyph.length > 1) 11f else 17f
+            typeface = ui.font(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
         val well = FrameLayout(act).apply {
-            background = wellBg()
-            addView(TextView(act).apply {
-                text = glyph
-                textSize = if (glyph.length > 1) 11f else 17f
-                typeface = ui.font(true)
-                setTextColor(Palette.PINK)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-            }, FrameLayout.LayoutParams(ui.WRAP, ui.WRAP, Gravity.CENTER))
+            addView(glyphTv, FrameLayout.LayoutParams(ui.WRAP, ui.WRAP, Gravity.CENTER))
         }
         row.addView(well, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply {
             rightMargin = ui.dp(12)
         })
         val copy = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        copy.addView(TextView(act).apply {
+        val titleTv = TextView(act).apply {
             text = title
             textSize = 10f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
-        })
-        copy.addView(TextView(act).apply {
+        }
+        val subTv = TextView(act).apply {
             text = subtitle
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(Palette.DIM)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, ui.dp(4), 0, 0)
-        })
+        }
+        copy.addView(titleTv)
+        copy.addView(subTv)
         row.addView(copy, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val sw = Switch(act).apply {
             isChecked = initial
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFD0D5E0.toInt()))
-            trackTintList = ColorStateList(states, intArrayOf(Palette.PINK, 0xFF394254.toInt()))
             setOnCheckedChangeListener { _, on -> onToggle(on) }
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            row.background = cardBg(dc, 12)
+            well.background = wellBg(dc)
+            glyphTv.setTextColor(dc.accent)
+            titleTv.setTextColor(dc.text)
+            subTv.setTextColor(dc.textDim)
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            sw.thumbTintList = ColorStateList(states, intArrayOf(dc.onAccent, mixArgb(dc.cardFill, dc.text, 0.72f)))
+            sw.trackTintList = ColorStateList(states, intArrayOf(dc.accent, dc.trackBg))
         }
         row.addView(sw)
         return row
@@ -486,13 +486,16 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
 
     private fun buildLivePreview(): View {
         val shell = FrameLayout(act).apply {
-            background = GradientDrawable().apply {
-                setColor(Palette.SURFACE)
-                cornerRadius = ui.dp(24).toFloat()
-                setStroke(ui.dp(2), Palette.STROKE)
-            }
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            shell.background = GradientDrawable().apply {
+                setColor(dc.cardFill)
+                cornerRadius = ui.dp(24).toFloat()
+                setStroke(ui.dp(2), dc.cardStroke)
+            }
         }
 
         previewBackdrop = LockArtBackdropView(act)
@@ -540,6 +543,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             textSize = 7.5f
             typeface = pixelTypeface()
             letterSpacing = 0.06f
+            gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(0, 0, 0, ui.dp(4))
         }
@@ -588,7 +592,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             background = ui.rounded(0x44FFFFFF, 4)
         }
         previewBarFill = View(act).apply {
-            background = ui.rounded(Palette.PINK, 4)
+            background = ui.rounded(latestDc.accent, 4)
         }
         track.addView(previewBarFill, FrameLayout.LayoutParams(ui.dp(72), ui.dp(3), Gravity.START))
         (previewProgress as LinearLayout).addView(track, ui.mw(0, 3))
@@ -666,7 +670,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         val frame = FrameLayout(act).apply {
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            background = ui.rounded(Palette.SURFACE, 12)
+            background = ui.rounded(latestDc.cardFill, 12)
         }
         val thumb = LockArtBackdropView(act).apply {
             val demo = ensureSampleArt()
@@ -674,17 +678,18 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
         }
         frame.addView(thumb, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
-        // Tiny representative layout caption inside mini style card
+        // Tiny representative layout caption inside mini style card (always light ink over dark photo scrim)
+        val miniGravity = if (styleId == LockScreenSettings.STYLE_KINETIC) Gravity.START else Gravity.CENTER
         val miniText = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = if (styleId == LockScreenSettings.STYLE_KINETIC) Gravity.START else Gravity.CENTER_HORIZONTAL
             setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10))
         }
         miniText.addView(TextView(act).apply {
             text = "12:30"
             textSize = 9.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
+            gravity = miniGravity
+            setTextColor(0xFFF5F6FA.toInt())
             includeFontPadding = false
         })
         miniText.addView(View(act), LinearLayout.LayoutParams(ui.MATCH, 0, 1f))
@@ -700,7 +705,8 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
                 LockScreenSettings.STYLE_KINETIC -> condensed()
                 else -> ui.font(true)
             }
-            setTextColor(Palette.TEXT)
+            gravity = miniGravity
+            setTextColor(0xFFF5F6FA.toInt())
             includeFontPadding = false
         })
         miniText.addView(TextView(act).apply {
@@ -708,7 +714,8 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             textSize = 6.5f
             typeface = ui.font(true)
             letterSpacing = 0.14f
-            setTextColor(Palette.DIM)
+            gravity = miniGravity
+            setTextColor(0xFFD0D6E2.toInt())
         })
         frame.addView(miniText, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
@@ -719,10 +726,10 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             text = "✓"
             textSize = 10f
             typeface = ui.font(true)
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(latestDc.onAccent)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = ui.circle(Palette.PINK)
+            background = ui.circle(latestDc.accent)
             visibility = View.GONE
         }
         frame.addView(badge, FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.TOP or Gravity.END).apply {
@@ -751,31 +758,38 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
     }
 
     private fun refreshStyleSelection() {
+        val dc = latestDc
         for (cell in styleCells) {
             val selected = cell.styleId == cfg.style
+            cell.frame.background = ui.rounded(dc.cardFill, 12)
             cell.border.background = GradientDrawable().apply {
                 setColor(0x00000000)
                 cornerRadius = ui.dp(12).toFloat()
                 setStroke(
                     if (selected) ui.dp(2) else ui.dp(1),
-                    if (selected) Palette.PINK else Palette.STROKE
+                    if (selected) dc.accent else dc.cardStroke
                 )
             }
+            cell.badge.background = ui.circle(dc.accent)
+            cell.badge.setTextColor(dc.onAccent)
             cell.badge.visibility = if (selected) View.VISIBLE else View.GONE
-            cell.label.setTextColor(if (selected) Palette.TEXT else Palette.DIM)
+            cell.label.setTextColor(if (selected) dc.text else dc.textDim)
         }
     }
 
     private fun refreshPermissions() {
+        val dc = latestDc
         val listenerOk = notifListenerOn()
         val notifOk = LockScreenNotifier.hasNotificationPermission(act)
         if (listenerOk && notifOk) {
             permStatusTv.text = "Ready · Notification listener and lock-screen controls enabled."
-            permStatusTv.setTextColor(Palette.GREEN)
+            permStatusTv.setTextColor(
+                if (dc.dark) dc.greenDone else mixArgb(dc.greenDone, 0xFF14230B.toInt(), 0.58f)
+            )
             permActionBtn.visibility = View.GONE
         } else if (!listenerOk) {
             permStatusTv.text = "Enable Notification Access so Coverwall can detect Spotify playback and lyrics."
-            permStatusTv.setTextColor(Palette.DIM)
+            permStatusTv.setTextColor(dc.textDim)
             permActionBtn.text = "Enable Notification Access"
             permActionBtn.visibility = View.VISIBLE
             permActionBtn.setOnClickListener {
@@ -783,7 +797,7 @@ class LockScreenScreen(private val act: Activity, private val onClose: () -> Uni
             }
         } else {
             permStatusTv.text = "Allow Notifications on Android 13+ to show the lock-screen quick launch card."
-            permStatusTv.setTextColor(Palette.DIM)
+            permStatusTv.setTextColor(dc.textDim)
             permActionBtn.text = "Allow Notifications"
             permActionBtn.visibility = View.VISIBLE
             permActionBtn.setOnClickListener {

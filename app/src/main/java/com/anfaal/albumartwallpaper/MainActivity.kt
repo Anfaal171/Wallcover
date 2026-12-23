@@ -385,7 +385,7 @@ class HeroArtView(context: Context) : View(context) {
     }
 }
 
-private data class DashboardColors(
+internal data class DashboardColors(
     val bgTop: Int,
     val bgMid: Int,
     val bgBottom: Int,
@@ -395,6 +395,7 @@ private data class DashboardColors(
     val iconWellFill: Int,
     val iconWellStroke: Int,
     val accent: Int,
+    val onAccent: Int,
     val greenDone: Int,
     val greenInk: Int,
     val pendingFill: Int,
@@ -457,6 +458,7 @@ private data class DashboardColors(
                 iconWellFill = iconWellFill,
                 iconWellStroke = iconWellStroke,
                 accent = p.accent,
+                onAccent = p.onAccent,
                 greenDone = if (p.dark) 0xFFB9E88A.toInt() else 0xFFA4DF6A.toInt(),
                 greenInk = 0xFF14230B.toInt(),
                 pendingFill = iconWellFill,
@@ -470,6 +472,51 @@ private data class DashboardColors(
                 dark = p.dark
             )
         }
+    }
+}
+
+internal fun makeDashboardCardDrawable(
+    dc: DashboardColors,
+    dp: (Int) -> Int,
+    density: Float,
+    radiusDp: Int = 12,
+    shadowDp: Int = 4
+): android.graphics.drawable.LayerDrawable {
+    val radius = dp(radiusDp).toFloat()
+    val shadow = android.graphics.drawable.GradientDrawable().apply {
+        setColor(dc.cardShadow)
+        cornerRadius = radius
+    }
+    val panel = android.graphics.drawable.GradientDrawable().apply {
+        setColor(dc.cardFill)
+        cornerRadius = radius
+        setStroke((1.5f * density).toInt().coerceAtLeast(2), dc.cardStroke)
+    }
+    return android.graphics.drawable.LayerDrawable(arrayOf(shadow, panel)).apply {
+        setLayerInset(1, 0, 0, 0, dp(shadowDp))
+    }
+}
+
+internal fun makeDashboardWellDrawable(
+    dc: DashboardColors,
+    dp: (Int) -> Int,
+    radiusDp: Int = 10
+): android.graphics.drawable.GradientDrawable =
+    android.graphics.drawable.GradientDrawable().apply {
+        setColor(dc.iconWellFill)
+        cornerRadius = dp(radiusDp).toFloat()
+        setStroke(dp(1), dc.iconWellStroke)
+    }
+
+internal fun applyDashboardSystemBars(act: android.app.Activity, dc: DashboardColors) {
+    act.window.statusBarColor = dc.bgTop
+    act.window.navigationBarColor = dc.bgBottom
+    val light = !dc.dark
+    @Suppress("DEPRECATION")
+    act.window.decorView.systemUiVisibility = if (light) {
+        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    } else {
+        0
     }
 }
 
@@ -792,18 +839,8 @@ class MainActivity : Activity() {
 
     private fun applyHomeBars(p: AppPalette = ThemeManager.shown) {
         val dc = DashboardColors.from(p)
-        window.statusBarColor = dc.bgTop
-        window.navigationBarColor = dc.bgBottom
-        val light = !dc.dark
-        if (light != lastLight) {
-            lastLight = light
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                if (light) (
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                ) else 0
-        }
+        lastLight = !dc.dark
+        applyDashboardSystemBars(this, dc)
     }
 
     private fun setupCard(

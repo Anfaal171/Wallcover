@@ -49,33 +49,20 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val labelView: TextView
     )
 
-    private object Palette {
-        val BG_TOP = 0xFF17131F.toInt()
-        val BG_MID = 0xFF12101A.toInt()
-        val BG_BOTTOM = 0xFF0C0D14.toInt()
-        val SURFACE = 0xFF151D2C.toInt()
-        val SURFACE_STROKE = 0xFF354460.toInt()
-        val SURFACE_SHADOW = 0xFF080D18.toInt()
-        val CHIP_FILL = 0xFF232B3A.toInt()
-        val CHIP_STROKE = 0xFF3A465C.toInt()
-        val PINK = 0xFFFA45A7.toInt()
-        val TEXT = 0xFFF5F6FA.toInt()
-        val TEXT_DIM = 0xFFAEB6C6.toInt()
-        val DOT_OFF = 0xFF474E5E.toInt()
-        val TRACK_OFF = 0xFF363D4E.toInt()
-        val CLOUD = 0x457D7E8B
-    }
-
     private val binder = ThemeBinder()
     private val ui = ThemedUi(act, binder)
 
     private var draft: TypoConfig = TypoSettings.load(act)
+    private var latestDc: DashboardColors = DashboardColors.from(ThemeManager.shown)
     private val handler = Handler(Looper.getMainLooper())
     private var token = 0
     private var sampleIndex = 0
+    private var lastDotIdx = 0
+    private var lastDotTotal = 1
     private var builtIns: List<Sample>? = null
     private val presetCells = ArrayList<PresetCell>()
     private val dotViews = ArrayList<View>()
+    private var positionsList: List<Pair<String, String>> = emptyList()
 
     private lateinit var preview: ImageView
     private lateinit var posViews: ArrayList<TextView>
@@ -112,21 +99,8 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         }
     }
 
-    private fun cardBg(radiusDp: Int = 12): android.graphics.drawable.LayerDrawable {
-        val r = ui.dp(radiusDp).toFloat()
-        val shadow = GradientDrawable().apply {
-            setColor(Palette.SURFACE_SHADOW)
-            cornerRadius = r
-        }
-        val panel = GradientDrawable().apply {
-            setColor(Palette.SURFACE)
-            cornerRadius = r
-            setStroke(ui.dp(1), Palette.SURFACE_STROKE)
-        }
-        return android.graphics.drawable.LayerDrawable(arrayOf(shadow, panel)).apply {
-            setLayerInset(1, 0, 0, 0, ui.dp(3))
-        }
-    }
+    private fun cardBg(dc: DashboardColors, radiusDp: Int = 12): android.graphics.drawable.LayerDrawable =
+        makeDashboardCardDrawable(dc, ui::dp, act.resources.displayMetrics.density, radiusDp, 3)
 
     private fun saveLive() {
         TypoSettings.save(act, draft)
@@ -141,28 +115,24 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         }
     }
 
-    private fun applyTypographyBars() {
-        act.window.statusBarColor = Palette.BG_TOP
-        act.window.navigationBarColor = Palette.BG_BOTTOM
-        @Suppress("DEPRECATION")
-        act.window.decorView.systemUiVisibility = 0
-    }
-
     private fun build(): View {
-        applyTypographyBars()
         presetCells.clear()
         dotViews.clear()
 
-        val pageBg = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Palette.BG_TOP, Palette.BG_MID, Palette.BG_BOTTOM)
-        )
+        // Keep latestDc updated before dependent binders run.
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            latestDc = dc
+            applyDashboardSystemBars(act, dc)
+        }
 
         val scrollContent = FrameLayout(act)
 
-        // Subtle pixel clouds in the upper right matching the reference.
+        // Subtle pixel clouds in the upper right matching the dashboard.
+        val clouds = HeaderCloudsView(act, latestDc.cloud)
+        binder.bind { p -> clouds.cloudColor = DashboardColors.from(p).cloud }
         scrollContent.addView(
-            HeaderCloudsView(act),
+            clouds,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 ui.dp(170),
@@ -191,13 +161,16 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         )
         val wmH = 18
         val wmW = (wmH * 594f / 94f).toInt()
+        val brandWordmark = ImageView(act).apply {
+            setImageResource(R.drawable.coverwall_wordmark)
+            contentDescription = act.getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        binder.bind { p ->
+            brandWordmark.imageTintList = ColorStateList.valueOf(DashboardColors.from(p).text)
+        }
         brandRow.addView(
-            ImageView(act).apply {
-                setImageResource(R.drawable.coverwall_wordmark)
-                contentDescription = act.getString(R.string.app_name)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                imageTintList = ColorStateList.valueOf(Palette.TEXT)
-            },
+            brandWordmark,
             LinearLayout.LayoutParams(ui.dp(wmW), ui.dp(wmH))
         )
         root.addView(brandRow, ui.mw())
@@ -207,7 +180,6 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             text = "‹   COVERWALL"
             textSize = 9.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             letterSpacing = 0.04f
             includeFontPadding = false
             setPadding(0, ui.dp(2), ui.dp(16), ui.dp(8))
@@ -218,27 +190,33 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                 onClose()
             }
         }
+        binder.bind { p -> back.setTextColor(DashboardColors.from(p).text) }
         ui.pressFeedback(back, pressDepthDp = 2)
         root.addView(back, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP))
 
         // Screen heading
-        root.addView(TextView(act).apply {
+        val headingTv = TextView(act).apply {
             text = "TYPOGRAPHY"
             textSize = 20f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             letterSpacing = 0.02f
             includeFontPadding = false
             setPadding(0, ui.dp(2), 0, ui.dp(6))
-        })
-        root.addView(TextView(act).apply {
+        }
+        val subtitleTv = TextView(act).apply {
             text = "Choose a style for the title and artist on your wallpaper."
             textSize = 13f
             typeface = ui.font(false)
-            setTextColor(Palette.TEXT_DIM)
             setLineSpacing(0f, 1.15f)
             setPadding(0, 0, 0, ui.dp(14))
-        })
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            headingTv.setTextColor(dc.text)
+            subtitleTv.setTextColor(dc.textDim)
+        }
+        root.addView(headingTv)
+        root.addView(subtitleTv)
 
         // Responsive 3-column × 4-row preset grid (all 12 presets)
         val presets = TypoPresets.all
@@ -263,26 +241,29 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             }
             root.addView(row, ui.mw(0, 12))
         }
-        refreshPresetSelection()
+        binder.bind { refreshPresetSelection() }
 
         // Large live wallpaper preview (landscape wide rounded card)
         val previewShell = FrameLayout(act).apply {
-            background = GradientDrawable().apply {
-                setColor(Palette.SURFACE)
-                cornerRadius = ui.dp(16).toFloat()
-                setStroke(ui.dp(1), 0x558894B0)
-            }
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
         }
         preview = ImageView(act).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                setColor(Palette.SURFACE)
-                cornerRadius = ui.dp(16).toFloat()
-            }
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            previewShell.background = GradientDrawable().apply {
+                setColor(dc.cardFill)
+                cornerRadius = ui.dp(16).toFloat()
+                setStroke(ui.dp(1), dc.cardStroke)
+            }
+            preview.background = GradientDrawable().apply {
+                setColor(dc.cardFill)
+                cornerRadius = ui.dp(16).toFloat()
+            }
         }
         previewShell.addView(
             preview,
@@ -308,22 +289,27 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             text = label
             textSize = 11.5f
             typeface = ui.font(true)
-            setTextColor(Palette.TEXT)
             gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10))
-            background = GradientDrawable().apply {
-                setColor(Palette.SURFACE)
-                cornerRadius = ui.dp(8).toFloat()
-                setStroke(ui.dp(1), Palette.SURFACE_STROKE)
-            }
             isClickable = true
             isFocusable = true
             setOnClickListener {
                 sampleIndex += dir
                 renderPreview(slideDir = dir)
             }
-        }.also { ui.pressFeedback(it, pressDepthDp = 2) }
+        }.also { btn ->
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                btn.setTextColor(dc.text)
+                btn.background = GradientDrawable().apply {
+                    setColor(dc.cardFill)
+                    cornerRadius = ui.dp(8).toFloat()
+                    setStroke(ui.dp(1), dc.cardStroke)
+                }
+            }
+            ui.pressFeedback(btn, pressDepthDp = 2)
+        }
 
         nav.addView(navButton("‹ Prev", -1), LinearLayout.LayoutParams(ui.WRAP, ui.WRAP))
 
@@ -343,6 +329,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                 }
             )
         }
+        binder.bind { refreshDots(lastDotIdx, lastDotTotal) }
         nav.addView(dotsRow, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         nav.addView(navButton("Next ›", 1), LinearLayout.LayoutParams(ui.WRAP, ui.WRAP))
         root.addView(nav, ui.mw(0, 14))
@@ -351,32 +338,28 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val toggleCard = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = cardBg(12)
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(17))
         }
         val toggleTextCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        toggleTextCol.addView(TextView(act).apply {
+        val toggleTitleTv = TextView(act).apply {
             text = "SHOW TYPOGRAPHY"
             textSize = 10.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
-        })
-        toggleTextCol.addView(TextView(act).apply {
+        }
+        val toggleHintTv = TextView(act).apply {
             text = "Text colour adapts only when a cover is too bright or busy to read."
             textSize = 11f
             typeface = ui.font(false)
-            setTextColor(Palette.TEXT_DIM)
             setLineSpacing(0f, 1.15f)
             setPadding(0, ui.dp(5), ui.dp(10), 0)
-        })
+        }
+        toggleTextCol.addView(toggleTitleTv)
+        toggleTextCol.addView(toggleHintTv)
         toggleCard.addView(toggleTextCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
         val sw = Switch(act).apply {
             isChecked = draft.enabled
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFD0D5E0.toInt()))
-            trackTintList = ColorStateList(states, intArrayOf(Palette.PINK, 0xFF394254.toInt()))
             setOnCheckedChangeListener { _, on ->
                 draft = draft.copy(enabled = on)
                 saveLive()
@@ -384,23 +367,36 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                 handler.postDelayed(previewJob, 80)
             }
         }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            toggleCard.background = cardBg(dc, 12)
+            toggleTitleTv.setTextColor(dc.text)
+            toggleHintTv.setTextColor(dc.textDim)
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            sw.thumbTintList = ColorStateList(states, intArrayOf(dc.onAccent, mixArgb(dc.cardFill, dc.text, 0.72f)))
+            sw.trackTintList = ColorStateList(states, intArrayOf(dc.accent, dc.trackBg))
+        }
         toggleCard.addView(sw)
         root.addView(toggleCard, ui.mw(0, 12))
 
         // TEXT POSITION + Text size (+ Transparency) card
         val controls = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = cardBg(12)
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(18))
         }
-        controls.addView(TextView(act).apply {
+        val posHeadingTv = TextView(act).apply {
             text = "TEXT POSITION"
             textSize = 10.5f
             typeface = pixelTypeface()
-            setTextColor(Palette.TEXT)
             includeFontPadding = false
             setPadding(0, 0, 0, ui.dp(10))
-        })
+        }
+        controls.addView(posHeadingTv)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            controls.background = cardBg(dc, 12)
+            posHeadingTv.setTextColor(dc.text)
+        }
 
         val positions = listOf(
             "auto" to "Auto",
@@ -410,6 +406,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             "lower" to "Lower",
             "bottom" to "Bottom"
         )
+        positionsList = positions
         val posRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -445,7 +442,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             )
         }
         controls.addView(posRow, ui.mw(0, 14))
-        refreshPositions(positions)
+        binder.bind { refreshPositions(positionsList) }
 
         fun addSlider(title: String, initial: Int, minValue: Int, maxValue: Int, suffix: String, bottomMarginDp: Int, update: (Int) -> Unit) {
             val headerRow = LinearLayout(act).apply {
@@ -457,14 +454,12 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                 text = title
                 textSize = 12.5f
                 typeface = ui.font(true)
-                setTextColor(Palette.TEXT)
                 includeFontPadding = false
             }
             val valueTv = TextView(act).apply {
                 text = "$initial$suffix"
                 textSize = 12.5f
                 typeface = ui.font(true)
-                setTextColor(Palette.TEXT)
                 includeFontPadding = false
                 setPadding(ui.dp(8), 0, 0, 0)
             }
@@ -475,9 +470,6 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             val seek = SeekBar(act).apply {
                 max = maxValue
                 progress = initial.coerceIn(minValue, maxValue)
-                progressTintList = ColorStateList.valueOf(Palette.PINK)
-                progressBackgroundTintList = ColorStateList.valueOf(Palette.TRACK_OFF)
-                thumbTintList = ColorStateList.valueOf(Palette.PINK)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
                         val clamped = value.coerceAtLeast(minValue)
@@ -494,6 +486,14 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
                         renderPreview()
                     }
                 })
+            }
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                titleTv.setTextColor(dc.text)
+                valueTv.setTextColor(dc.text)
+                seek.progressTintList = ColorStateList.valueOf(dc.accent)
+                seek.progressBackgroundTintList = ColorStateList.valueOf(dc.trackBg)
+                seek.thumbTintList = ColorStateList.valueOf(dc.accent)
             }
             controls.addView(seek, ui.mw(0, bottomMarginDp))
         }
@@ -516,9 +516,19 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         )
 
         val sv = ScrollView(act).apply {
-            background = pageBg
             isFillViewport = true
             clipToPadding = false
+        }
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            sv.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    dc.bgTop or 0xFF000000.toInt(),
+                    dc.bgMid or 0xFF000000.toInt(),
+                    dc.bgBottom or 0xFF000000.toInt()
+                )
+            )
         }
         sv.addView(scrollContent)
         renderPreview()
@@ -537,7 +547,7 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         val cardFrame = SquareFrameLayout(act).apply {
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            background = ui.rounded(Palette.SURFACE, 12)
+            background = ui.rounded(latestDc.cardFill, 12)
         }
 
         val thumb = ImageView(act).apply {
@@ -565,10 +575,10 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
             text = "✓"
             textSize = 11f
             typeface = ui.font(true)
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(latestDc.onAccent)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = ui.circle(Palette.PINK)
+            background = ui.circle(latestDc.accent)
             visibility = View.GONE
         }
         cardFrame.addView(
@@ -619,42 +629,50 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
     }
 
     private fun refreshPresetSelection() {
+        val dc = latestDc
         val activeId = selectedPresetId()
         for (cell in presetCells) {
             val selected = cell.preset.id == activeId
+            cell.cardFrame.background = ui.rounded(dc.cardFill, 12)
             cell.borderView.background = GradientDrawable().apply {
                 setColor(0x00000000)
                 cornerRadius = ui.dp(12).toFloat()
                 setStroke(
                     if (selected) (2.5f * act.resources.displayMetrics.density).toInt().coerceAtLeast(3) else ui.dp(1),
-                    if (selected) Palette.PINK else Palette.SURFACE_STROKE
+                    if (selected) dc.accent else dc.cardStroke
                 )
             }
+            cell.checkBadge.background = ui.circle(dc.accent)
+            cell.checkBadge.setTextColor(dc.onAccent)
             cell.checkBadge.visibility = if (selected) View.VISIBLE else View.GONE
-            cell.labelView.setTextColor(if (selected) Palette.TEXT else Palette.TEXT_DIM)
+            cell.labelView.setTextColor(if (selected) dc.text else dc.textDim)
         }
     }
 
     private fun refreshPositions(positions: List<Pair<String, String>>) {
+        val dc = latestDc
         positions.forEachIndexed { i, item ->
             val pill = posViews.getOrNull(i) ?: return@forEachIndexed
             val selected = draft.pos == item.first
-            pill.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFFD4DBE8.toInt())
+            pill.setTextColor(if (selected) dc.onAccent else dc.text)
             pill.background = GradientDrawable().apply {
-                setColor(if (selected) Palette.PINK else Palette.CHIP_FILL)
+                setColor(if (selected) dc.accent else dc.iconWellFill)
                 cornerRadius = ui.dp(6).toFloat()
-                if (!selected) setStroke(ui.dp(1), Palette.CHIP_STROKE)
+                if (!selected) setStroke(ui.dp(1), dc.iconWellStroke)
             }
         }
     }
 
     private fun refreshDots(activeIdx: Int, total: Int) {
+        lastDotIdx = activeIdx
+        lastDotTotal = total
+        val dc = latestDc
         val dotCount = dotViews.size
         if (dotCount == 0) return
         val mapped = if (total <= dotCount) activeIdx else activeIdx % dotCount
         dotViews.forEachIndexed { i, v ->
             val active = i == mapped
-            v.background = ui.circle(if (active) Palette.PINK else Palette.DOT_OFF)
+            v.background = ui.circle(if (active) dc.accent else dc.mutedIcon)
         }
     }
 
@@ -954,10 +972,18 @@ class TypographyScreen(private val act: Activity, private val onClose: () -> Uni
         }
     }
 
-    private class HeaderCloudsView(context: android.content.Context) : View(context) {
+    private class HeaderCloudsView(context: android.content.Context, initialColor: Int) : View(context) {
+        var cloudColor: Int = initialColor
+            set(value) {
+                if (field != value) {
+                    field = value
+                    paint.color = value
+                    invalidate()
+                }
+            }
         private val paint = Paint().apply {
             isAntiAlias = false
-            color = Palette.CLOUD
+            color = initialColor
             style = Paint.Style.FILL
         }
         private val shape = listOf("0011100", "0111110", "1111111")
