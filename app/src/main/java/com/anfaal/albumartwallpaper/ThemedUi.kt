@@ -116,22 +116,35 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
         }
     }
 
-    // Creates a transparent blurred glass surface.
-    // Content placed inside the surface remains sharp.
-    fun pressFeedback(view: View) {
+    fun easeOut(): android.view.animation.PathInterpolator =
+        android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+
+    // Tactile kinetic card press: pushes clickable views down into their hard
+    // offset shadow and springs back cleanly on release. Non-clickable labels
+    // are ignored so static text never buzzes or shifts on accidental touches.
+    fun pressFeedback(view: View, pressDepthDp: Int = 3) {
         view.isHapticFeedbackEnabled = true
         view.setOnTouchListener { v, event ->
+            if (!v.isClickable && !v.hasOnClickListeners()) return@setOnTouchListener false
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     v.animate().cancel()
-                    v.animate().scaleX(0.975f).scaleY(0.975f)
-                        .setDuration(90L).setInterpolator(android.view.animation.DecelerateInterpolator())
+                    v.animate()
+                        .scaleX(0.965f)
+                        .scaleY(0.965f)
+                        .translationY(dp(pressDepthDp).toFloat())
+                        .setDuration(85L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
                         .start()
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     v.animate().cancel()
-                    v.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(150L).setInterpolator(android.view.animation.OvershootInterpolator(1.15f))
+                    v.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .setDuration(240L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.65f))
                         .start()
                     if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
@@ -139,6 +152,37 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
                 }
             }
             false
+        }
+    }
+
+    fun staggerEnter(root: View, baseDelayMs: Long = 45L, distanceDp: Int = 26) {
+        root.post {
+            val group = findStaggerGroup(root) ?: return@post
+            val children = group.childrenForMotion()
+            val maxAnimated = 8
+            children.forEachIndexed { index, child ->
+                if (index >= maxAnimated) {
+                    child.translationY = 0f
+                    child.scaleX = 1f
+                    child.scaleY = 1f
+                    child.alpha = 1f
+                    return@forEachIndexed
+                }
+                child.animate().cancel()
+                // Keep cards fully opaque so navigation never flashes blank.
+                child.alpha = 1f
+                child.translationY = dp(distanceDp + index * 3).toFloat()
+                child.scaleX = 0.96f
+                child.scaleY = 0.96f
+                child.animate()
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(baseDelayMs + index * 42L)
+                    .setDuration(360L)
+                    .setInterpolator(easeOut())
+                    .start()
+            }
         }
     }
 
@@ -153,20 +197,21 @@ class ThemedUi(private val ctx: Context, val binder: ThemeBinder) {
                 return@post
             }
 
-            // A clearly visible page lift, while keeping every screen element
-            // fully opaque so navigation never flashes blank.
+            // A clearly visible kinetic lift paired with staggered child cards,
+            // keeping every screen element fully opaque so nothing flashes blank.
             view.alpha = 1f
-            view.translationY = dp(22).toFloat()
-            view.scaleX = 0.975f
-            view.scaleY = 0.975f
+            view.translationY = dp(18).toFloat()
+            view.scaleX = 0.98f
+            view.scaleY = 0.98f
             view.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
                 .setDuration(320L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
+                .setInterpolator(easeOut())
                 .start()
+            staggerEnter(view, baseDelayMs = 30L, distanceDp = 20)
         }
     }
 

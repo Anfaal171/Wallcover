@@ -112,8 +112,10 @@ class MainActivity : Activity() {
     private var lastRenderedTrack = ""
 
     private val tiles = mutableListOf<Tile>()
+    private var contentHost: FrameLayout? = null
     private var homeView: View? = null
     private var screen: SubScreen? = null
+    private var transitionToken = 0
     private var notifState = false
     private var lastLight = false
 
@@ -760,21 +762,175 @@ class MainActivity : Activity() {
         )
 
         homeView = frame
-        setContentView(frame)
+        val host = FrameLayout(this).apply {
+            addView(
+                frame,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        contentHost = host
+        setContentView(host)
+        ui.staggerEnter(frame, baseDelayMs = 40L, distanceDp = 22)
+    }
+
+    private fun resetTransforms(view: View) {
+        view.animate().cancel()
+        view.translationX = 0f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.alpha = 1f
     }
 
     private fun openScreen(s: SubScreen) {
+        val host = contentHost ?: run {
+            screen?.stop()
+            screen = s
+            val page = s.view()
+            setContentView(page)
+            ui.enterPage(page)
+            return
+        }
+        val token = ++transitionToken
+        val outgoing = if (host.childCount > 0) host.getChildAt(host.childCount - 1) else null
         screen?.stop()
         screen = s
         val page = s.view()
-        setContentView(page)
-        ui.enterPage(page)
+        resetTransforms(page)
+
+        // Remove any stale intermediate views if user tapped rapidly mid-transition.
+        for (i in host.childCount - 1 downTo 0) {
+            val child = host.getChildAt(i)
+            if (child !== outgoing) {
+                child.animate().cancel()
+                host.removeViewAt(i)
+            }
+        }
+
+        host.addView(
+            page,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val width = host.width.takeIf { it > 0 }?.toFloat()
+            ?: resources.displayMetrics.widthPixels.toFloat()
+        val ease = ui.easeOut()
+
+        page.translationX = width
+        page.animate()
+            .translationX(0f)
+            .setDuration(360L)
+            .setInterpolator(ease)
+            .withEndAction {
+                if (token != transitionToken) return@withEndAction
+                resetTransforms(page)
+                if (outgoing != null && outgoing.parent === host) {
+                    resetTransforms(outgoing)
+                    host.removeView(outgoing)
+                }
+            }
+            .start()
+
+        if (outgoing != null) {
+            outgoing.animate().cancel()
+            outgoing.animate()
+                .translationX(-width * 0.22f)
+                .scaleX(0.95f)
+                .scaleY(0.95f)
+                .alpha(0.72f)
+                .setDuration(320L)
+                .setInterpolator(ease)
+                .start()
+        }
+
+        ui.staggerEnter(page, baseDelayMs = 80L, distanceDp = 24)
     }
 
     private fun showHome() {
+        val home = homeView
+        val host = contentHost
+        if (home == null || host == null) {
+            screen?.stop()
+            screen = null
+            home?.let { setContentView(it); ui.enterPage(it) }
+            refresh()
+            return
+        }
+
+        val token = ++transitionToken
+        val outgoing = if (host.childCount > 0) host.getChildAt(host.childCount - 1) else null
         screen?.stop()
         screen = null
-        homeView?.let { setContentView(it); ui.enterPage(it) }
+
+        if (outgoing === home) {
+            resetTransforms(home)
+            refresh()
+            return
+        }
+
+        // Remove any stale intermediate views before placing home underneath.
+        for (i in host.childCount - 1 downTo 0) {
+            val child = host.getChildAt(i)
+            if (child !== outgoing && child !== home) {
+                child.animate().cancel()
+                host.removeViewAt(i)
+            }
+        }
+
+        if (home.parent == null) {
+            host.addView(
+                home,
+                0,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        } else if (host.indexOfChild(home) != 0) {
+            host.removeView(home)
+            host.addView(home, 0)
+        }
+
+        val width = host.width.takeIf { it > 0 }?.toFloat()
+            ?: resources.displayMetrics.widthPixels.toFloat()
+        val ease = ui.easeOut()
+
+        home.animate().cancel()
+        home.translationX = -width * 0.22f
+        home.scaleX = 0.95f
+        home.scaleY = 0.95f
+        home.alpha = 0.72f
+        home.animate()
+            .translationX(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(340L)
+            .setInterpolator(ease)
+            .start()
+
+        if (outgoing != null) {
+            outgoing.animate().cancel()
+            outgoing.animate()
+                .translationX(width)
+                .setDuration(300L)
+                .setInterpolator(ease)
+                .withEndAction {
+                    if (token != transitionToken) return@withEndAction
+                    resetTransforms(home)
+                    if (outgoing.parent === host) host.removeView(outgoing)
+                }
+                .start()
+        } else {
+            resetTransforms(home)
+        }
+
         refresh()
     }
 
