@@ -161,21 +161,22 @@ class ArtListenerService : NotificationListenerService() {
             statsTick = null
         }
 
+        val spotifyArtwork =
+            metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
+
         val key = "$title|$artist|$album"
 
         if (key == lastKey) return
         lastKey = key
-
-        val spotifyArtwork =
-            metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
 
         val requestId = seq.incrementAndGet()
         pending?.let { main.removeCallbacks(it) }
 
         val job = Runnable {
             pool.execute {
-                load(requestId, key, title, artist, album, spotifyArtwork)
+                load(requestId, key, title, artist, album, spotifyArtwork, durationMs)
             }
         }
         pending = job
@@ -216,10 +217,11 @@ class ArtListenerService : NotificationListenerService() {
         title: String,
         artist: String,
         album: String,
-        edgeGlow: Boolean = false
+        edgeGlow: Boolean = false,
+        durationMs: Long = 0L
     ) {
         if (requestId != seq.get()) return
-        ArtState.set(bitmap, title, artist, album, edgeGlow)
+        ArtState.set(bitmap, title, artist, album, edgeGlow, durationMs)
     }
 
     private fun load(
@@ -228,7 +230,8 @@ class ArtListenerService : NotificationListenerService() {
         title: String,
         artist: String,
         album: String,
-        spotifyFallback: Bitmap?
+        spotifyFallback: Bitmap?,
+        durationMs: Long = 0L
     ) {
         try {
             // Reuse a previously downloaded high-resolution iTunes cover immediately.
@@ -236,13 +239,13 @@ class ArtListenerService : NotificationListenerService() {
             val cached = readCache(cacheKey)
 
             if (cached != null) {
-                push(requestId, cached, title, artist, album)
+                push(requestId, cached, title, artist, album, durationMs = durationMs)
                 return
             }
 
             // Show Spotify artwork immediately while iTunes works in the background.
             if (spotifyFallback != null) {
-                push(requestId, spotifyFallback, title, artist, album)
+                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs)
             }
 
             // Download and validate the higher-resolution iTunes artwork.
@@ -250,7 +253,7 @@ class ArtListenerService : NotificationListenerService() {
 
             // Replace the temporary Spotify cover when the iTunes image is ready.
             if (itunesArtwork != null) {
-                push(requestId, itunesArtwork, title, artist, album, edgeGlow = true)
+                push(requestId, itunesArtwork, title, artist, album, edgeGlow = true, durationMs = durationMs)
             } else if (spotifyFallback == null) {
                 main.post {
                     if (requestId == seq.get()) lastKey = ""
@@ -259,7 +262,7 @@ class ArtListenerService : NotificationListenerService() {
         } catch (error: Exception) {
             error.printStackTrace()
             if (requestId == seq.get() && spotifyFallback != null) {
-                push(requestId, spotifyFallback, title, artist, album)
+                push(requestId, spotifyFallback, title, artist, album, durationMs = durationMs)
             }
         }
     }

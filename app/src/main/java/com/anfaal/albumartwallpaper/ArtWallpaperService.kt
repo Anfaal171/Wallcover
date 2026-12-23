@@ -28,7 +28,8 @@ object ArtState {
         val title: String,
         val artist: String,
         val album: String,
-        val edgeGlow: Boolean = false
+        val edgeGlow: Boolean = false,
+        val durationMs: Long = 0L
     ) {
         val key: String get() = "$title|$artist|$album"
     }
@@ -43,9 +44,10 @@ object ArtState {
         title: String = "",
         artist: String = "",
         album: String = "",
-        edgeGlow: Boolean = false
+        edgeGlow: Boolean = false,
+        durationMs: Long = 0L
     ) {
-        now = Now(b, title, artist, album, edgeGlow)
+        now = Now(b, title, artist, album, edgeGlow, durationMs)
         WallpaperVault.onArtworkChanged(b, title, artist, album)
         refresh()
     }

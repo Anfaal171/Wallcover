@@ -5,6 +5,7 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -114,6 +115,268 @@ class SparkleView(context: Context) : View(context) {
     }
 }
 
+class HeroArtView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var currentArt: Bitmap? = null
+    private var blurredArt: Bitmap? = null
+    private var prevArt: Bitmap? = null
+    private var prevBlurred: Bitmap? = null
+    private var fade = 1f
+    private var fadeAnim: android.animation.ValueAnimator? = null
+
+    var accent: Int = 0xFFFF8FCB.toInt()
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    fun setArtwork(bitmap: Bitmap?) {
+        if (bitmap === currentArt) return
+        prevArt = currentArt
+        prevBlurred = blurredArt
+        currentArt = bitmap
+        blurredArt = bitmap?.let { makeSoftBlur(it) }
+        fadeAnim?.cancel()
+        fade = 0f
+        fadeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 420L
+            interpolator = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+            addUpdateListener {
+                fade = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    prevArt = null
+                    prevBlurred = null
+                    fade = 1f
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        fadeAnim?.cancel()
+        fadeAnim = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun makeSoftBlur(src: Bitmap): Bitmap {
+        val tw = 72
+        val th = 72
+        val small = Bitmap.createScaledBitmap(src, tw, th, true)
+        val out = small.copy(Bitmap.Config.ARGB_8888, true)
+        if (out !== small) small.recycle()
+        val w = out.width
+        val h = out.height
+        val pix = IntArray(w * h)
+        val tmp = IntArray(w * h)
+        out.getPixels(pix, 0, w, 0, 0, w, h)
+        val r = 4
+        // Fast 2-pass separable box blur produces a buttery bokeh backdrop on API 24+.
+        repeat(2) {
+            for (y in 0 until h) {
+                var sr = 0; var sg = 0; var sb = 0
+                val rowOff = y * w
+                for (dx in -r..r) {
+                    val c = pix[rowOff + dx.coerceIn(0, w - 1)]
+                    sr += (c shr 16) and 255
+                    sg += (c shr 8) and 255
+                    sb += c and 255
+                }
+                val div = r * 2 + 1
+                for (x in 0 until w) {
+                    tmp[rowOff + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                    val outC = pix[rowOff + (x - r).coerceIn(0, w - 1)]
+                    val inC = pix[rowOff + (x + r + 1).coerceIn(0, w - 1)]
+                    sr += ((inC shr 16) and 255) - ((outC shr 16) and 255)
+                    sg += ((inC shr 8) and 255) - ((outC shr 8) and 255)
+                    sb += (inC and 255) - (outC and 255)
+                }
+            }
+            for (x in 0 until w) {
+                var sr = 0; var sg = 0; var sb = 0
+                for (dy in -r..r) {
+                    val c = tmp[dy.coerceIn(0, h - 1) * w + x]
+                    sr += (c shr 16) and 255
+                    sg += (c shr 8) and 255
+                    sb += c and 255
+                }
+                val div = r * 2 + 1
+                for (y in 0 until h) {
+                    pix[y * w + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                    val outC = tmp[(y - r).coerceIn(0, h - 1) * w + x]
+                    val inC = tmp[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                    sr += ((inC shr 16) and 255) - ((outC shr 16) and 255)
+                    sg += ((inC shr 8) and 255) - ((outC shr 8) and 255)
+                    sb += (inC and 255) - (outC and 255)
+                }
+            }
+        }
+        out.setPixels(pix, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    private fun drawCoverBitmap(canvas: Canvas, bmp: Bitmap, w: Float, h: Float, biasX: Float, alpha: Int) {
+        val bw = bmp.width.toFloat().coerceAtLeast(1f)
+        val bh = bmp.height.toFloat().coerceAtLeast(1f)
+        val scale = maxOf(w / bw, h / bh)
+        val sw = bw * scale
+        val sh = bh * scale
+        val dx = (w - sw) * biasX
+        val dy = (h - sh) * 0.35f
+        paint.alpha = alpha.coerceIn(0, 255)
+        val m = android.graphics.Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        }
+        canvas.drawBitmap(bmp, m, paint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        if (currentArt == null && prevArt == null) return
+
+        val save = canvas.saveLayer(0f, 0f, w, h, null)
+
+        // Crossfade between previous and current blended album artwork.
+        val oldBlur = prevBlurred
+        val oldArt = prevArt
+        if (oldArt != null && fade < 1f) {
+            val outFactor = 1f - fade
+            if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (190 * outFactor).toInt())
+            drawCoverBitmap(canvas, oldArt, w, h, 0.72f, (225 * outFactor).toInt())
+        }
+
+        val curBlur = blurredArt
+        val curArt = currentArt
+        if (curArt != null) {
+            if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (190 * fade).toInt())
+            drawCoverBitmap(canvas, curArt, w, h, 0.72f, (230 * fade).toInt())
+        }
+
+        // Subtle extracted-color atmospheric glow in the upper right.
+        glowPaint.shader = android.graphics.RadialGradient(
+            w * 0.88f, h * 0.22f, w * 0.72f,
+            intArrayOf((accent and 0x00FFFFFF) or 0x52000000, 0x00000000),
+            floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, glowPaint)
+
+        // Left-edge soft fade so brand header & headline stay airy and high-contrast.
+        maskPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, w * 0.74f, 0f,
+            intArrayOf(0x00FFFFFF, 0x45FFFFFF, 0xD2FFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+            floatArrayOf(0f, 0.28f, 0.68f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, maskPaint)
+
+        // Bottom soft fade so artwork melts seamlessly into the exact live sky gradient.
+        maskPaint.shader = android.graphics.LinearGradient(
+            0f, h * 0.36f, 0f, h * 0.99f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xD8FFFFFF.toInt(), 0x52FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.34f, 0.72f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, maskPaint)
+
+        canvas.restoreToCount(save)
+    }
+}
+
+class AudioVisualizerView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val barRect = android.graphics.RectF()
+    private val baseRatios = floatArrayOf(0.42f, 0.74f, 1.0f, 0.68f, 0.40f)
+    private val phases = floatArrayOf(0.0f, 1.3f, 2.5f, 3.8f, 5.1f)
+    private val speeds = floatArrayOf(1.1f, 1.4f, 1.0f, 1.6f, 1.25f)
+    private var t = 0f
+    private var anim: android.animation.ValueAnimator? = null
+    private var isPlaying = false
+
+    var accent: Int = 0xFFFF8FCB.toInt()
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    fun setPlaying(playing: Boolean) {
+        if (isPlaying == playing) return
+        isPlaying = playing
+        if (playing) startAnim() else stopAnim()
+        invalidate()
+    }
+
+    private fun startAnim() {
+        if (anim != null || !isAttachedToWindow || !isPlaying) return
+        anim = android.animation.ValueAnimator.ofFloat(0f, (Math.PI * 20.0).toFloat()).apply {
+            duration = 16000L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                t = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun stopAnim() {
+        anim?.cancel()
+        anim = null
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (isPlaying) startAnim()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopAnim()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val count = baseRatios.size
+        val gap = w * 0.11f
+        val barW = ((w - gap * (count - 1)) / count).coerceAtLeast(3f)
+        val totalW = barW * count + gap * (count - 1)
+        val startX = (w - totalW) / 2f
+        val r = barW / 2f
+        paint.color = (accent and 0x00FFFFFF) or ((if (isPlaying) 255 else 155) shl 24)
+        for (i in 0 until count) {
+            val frac = if (isPlaying) {
+                val wave = (kotlin.math.sin((t * speeds[i] + phases[i]).toDouble()) + 1.0) * 0.5
+                (baseRatios[i] * (0.48f + 0.58f * wave.toFloat())).coerceIn(0.22f, 1f)
+            } else {
+                (baseRatios[i] * 0.52f).coerceIn(0.22f, 0.55f)
+            }
+            val barH = (h * frac).coerceAtLeast(barW)
+            val left = startX + i * (barW + gap)
+            val top = (h - barH) / 2f
+            barRect.set(left, top, left + barW, top + barH)
+            canvas.drawRoundRect(barRect, r, r, paint)
+        }
+    }
+}
+
 class Tile(val chip: TextView, val done: () -> Boolean) {
     var isDone = false
 }
@@ -124,15 +387,13 @@ class MainActivity : Activity() {
     private val ui = ThemedUi(this, binder)
 
     private lateinit var blurTarget: BlurTarget
-    private lateinit var dot: View
-    private lateinit var statusTitle: TextView
-    private lateinit var statusSub: TextView
+    private lateinit var heroArt: HeroArtView
+    private lateinit var visualizer: AudioVisualizerView
     private lateinit var typoSub: TextView
     private lateinit var themeSub: TextView
     private lateinit var setupCount: TextView
     private lateinit var cover: ImageView
     private lateinit var npEyebrow: TextView
-    private lateinit var npStatus: TextView
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
     private var hasNowPlaying = false
@@ -143,7 +404,6 @@ class MainActivity : Activity() {
     private var homeView: View? = null
     private var screen: SubScreen? = null
     private var transitionToken = 0
-    private var dotPulse: android.animation.ValueAnimator? = null
     private var notifState = false
     private var lastLight = false
 
@@ -350,17 +610,30 @@ class MainActivity : Activity() {
             )
         )
 
+        val scrollContent = FrameLayout(this)
+
+        heroArt = HeroArtView(this)
+        binder.bind { p -> heroArt.accent = p.accent }
+        scrollContent.addView(
+            heroArt,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                ui.dp(420),
+                Gravity.TOP
+            )
+        )
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(
-            ui.dp(20), ui.dp(28),
+            ui.dp(20), ui.dp(34),
             ui.dp(20), ui.dp(28)
         )
 
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, ui.dp(12))
+            setPadding(0, 0, 0, ui.dp(14))
         }
         // Use the rounded dark C monogram mark alongside the exact Coverwall wordmark.
         val brandIcon = ImageView(this).apply {
@@ -391,13 +664,11 @@ class MainActivity : Activity() {
         )
         root.addView(brandRow, ui.mw())
 
-        val hero = FrameLayout(this)
         val heading = TextView(this)
-        heading.textSize = 16f
+        heading.textSize = 15.5f
         heading.typeface = pixelTypeface()
         heading.includeFontPadding = false
-        heading.setLineSpacing(0f, 1.02f)
-        heading.setPadding(0, 0, ui.dp(52), 0)
+        heading.setLineSpacing(0f, 1.15f)
 
         binder.bind { p ->
             val s = SpannableString(
@@ -412,189 +683,71 @@ class MainActivity : Activity() {
             heading.text = s
             heading.setTextColor(p.text)
         }
+        root.addView(heading, ui.mw(4, 0))
 
-        hero.addView(
-            heading,
-            FrameLayout.LayoutParams(ui.MATCH, ui.WRAP)
-        )
+        // Open breathing space lets the blended hero album art shine above Now Playing.
+        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(168)))
 
-        val sparkle = SparkleView(this)
-        binder.bind { p -> sparkle.accent = p.accent }
-
-        val spl = FrameLayout.LayoutParams(
-            ui.dp(48), ui.dp(48)
-        )
-        spl.gravity = Gravity.BOTTOM or Gravity.END
-        spl.bottomMargin = ui.dp(2)
-        hero.addView(sparkle, spl)
-        root.addView(hero, ui.mw(8, 8))
-
-        val sub = ui.label(
-            "▰  MUSIC IN PIXELS. WALLPAPER IN MOTION.",
-            14f,
-            Role.DIM
-        )
-        sub.textSize = 11f
-        sub.typeface = pixelTypeface()
-        sub.includeFontPadding = false
-        sub.letterSpacing = 0.01f
-        sub.setPadding(0, ui.dp(4), ui.dp(24), ui.dp(18))
-        root.addView(sub)
-
-        val np = LinearLayout(this)
-        np.orientation = LinearLayout.HORIZONTAL
-        np.gravity = Gravity.CENTER_VERTICAL
-        np.setPadding(
-            ui.dp(14), ui.dp(14),
-            ui.dp(14), ui.dp(14)
-        )
+        // Prominent open Now Playing row matching the reference (no outer card box).
+        val np = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, ui.dp(6), 0, ui.dp(14))
+        }
 
         cover = ImageView(this)
         cover.scaleType = ImageView.ScaleType.CENTER_CROP
-        ui.solidBg(cover, 14) { it.chipFill }
+        ui.solidBg(cover, 16) { it.chipFill }
         cover.outlineProvider = ViewOutlineProvider.BACKGROUND
         cover.clipToOutline = true
 
         val cvl = LinearLayout.LayoutParams(
-            ui.dp(68), ui.dp(68)
-        )
-        cvl.rightMargin = ui.dp(14)
+            ui.dp(74), ui.dp(74)
+        ).apply {
+            rightMargin = ui.dp(14)
+        }
         np.addView(cover, cvl)
 
-        val npCol = LinearLayout(this)
-        npCol.orientation = LinearLayout.VERTICAL
-
-        val npMeta = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val npCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
-        npEyebrow = ui.label("NOW PLAYING", 9f, Role.ACCENT, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.12f
-            includeFontPadding = false
-        }
-
-        npStatus = ui.label("IDLE", 9f, Role.DIM, true).apply {
-            typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+        npEyebrow = ui.label("NOW PLAYING", 10f, Role.ACCENT, true).apply {
+            typeface = ui.font(true)
             letterSpacing = 0.06f
-            gravity = Gravity.CENTER
             includeFontPadding = false
-            setPadding(ui.dp(7), ui.dp(4), ui.dp(7), ui.dp(4))
         }
 
-        npMeta.addView(npEyebrow, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-        npMeta.addView(npStatus)
-        npCol.addView(npMeta)
-
-        npTitle = ui.label("", 16f, Role.TEXT, true).apply {
+        npTitle = ui.label("", 22f, Role.TEXT, true).apply {
+            typeface = ui.font(true)
+            includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, ui.dp(7), 0, 0)
+            setPadding(0, ui.dp(4), 0, 0)
         }
 
-        npArtist = ui.label("", 12f, Role.DIM).apply {
+        npArtist = ui.label("", 13f, Role.DIM).apply {
+            includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, ui.dp(3), 0, 0)
+            setPadding(0, ui.dp(4), 0, 0)
         }
 
+        npCol.addView(npEyebrow)
         npCol.addView(npTitle)
         npCol.addView(npArtist)
         np.addView(npCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
-        binder.bind { p ->
-            npStatus.setTextColor(if (hasNowPlaying) p.onAccent else p.textDim)
-            npStatus.background = ui.rounded(
-                if (hasNowPlaying) p.accent else p.chipFill,
-                6
-            )
-        }
-
-        root.addView(
-            ui.glassSurface(blurTarget, np, 10),
-            ui.mw(0, 14)
-        )
-
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.HORIZONTAL
-        card.gravity = Gravity.CENTER_VERTICAL
-        card.setPadding(
-            ui.dp(18), ui.dp(16),
-            ui.dp(18), ui.dp(16)
-        )
-
-        dot = View(this)
-        binder.bind { p ->
-            dot.background = ui.circle(
-                if (notifState) p.accent else p.warn
-            )
-        }
-
-        val dl = LinearLayout.LayoutParams(
-            ui.dp(14), ui.dp(14)
-        )
-        dl.rightMargin = ui.dp(14)
-        card.addView(dot, dl)
-
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-
-        statusTitle = ui.label("", 16f, Role.TEXT, true)
-        statusSub = ui.label("", 12f, Role.DIM)
-
-        col.addView(statusTitle)
-        col.addView(statusSub)
-        card.addView(col)
-
-        root.addView(
-            ui.glassSurface(blurTarget, card, 24),
-            ui.mw(0, 24)
-        )
-
-        // Keep the CTA label centred across the full card. The arrow is
-        // anchored independently so it does not push the label off-centre.
-        val open = FrameLayout(this).apply {
-            setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")))
-                } catch (_: Exception) {
-                    Toast.makeText(this@MainActivity, "Spotify isn't installed", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-
-        val openText = ui.label("Open Spotify", 17f, Role.TEXT, true).apply {
-            gravity = Gravity.CENTER
-        }
-        open.addView(
-            openText,
-            FrameLayout.LayoutParams(ui.MATCH, ui.dp(52), Gravity.CENTER)
-        )
-
-        val arrow = ui.label("→", 20f, Role.ON_ACCENT, true).apply {
-            gravity = Gravity.CENTER
-        }
-        // Use the same squared arcade language as the rest of Coverwall.
-        // Keep the badge colour tied to the active album palette.
-        binder.bind { p ->
-            arrow.background = ui.rounded(p.accent, 10)
-            arrow.setTextColor(p.onAccent)
-        }
-        open.addView(
-            arrow,
-            FrameLayout.LayoutParams(ui.dp(44), ui.dp(44), Gravity.START or Gravity.CENTER_VERTICAL).apply {
-                leftMargin = ui.dp(8)
+        visualizer = AudioVisualizerView(this)
+        binder.bind { p -> visualizer.accent = p.accent }
+        np.addView(
+            visualizer,
+            LinearLayout.LayoutParams(ui.dp(38), ui.dp(34)).apply {
+                leftMargin = ui.dp(10)
             }
         )
 
-        root.addView(
-            ui.glassSurface(blurTarget, open, 40, true),
-            ui.mw(24, 14)
-        )
+        root.addView(np, ui.mw(0, 8))
 
         val libraryHeading = ui.label("YOUR LIBRARY", 15f, Role.TEXT, true).apply {
             typeface = pixelTypeface()
@@ -779,7 +932,14 @@ class MainActivity : Activity() {
         scroll.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         scroll.isFillViewport = true
         scroll.clipToPadding = false
-        scroll.addView(root)
+        scrollContent.addView(
+            root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        scroll.addView(scrollContent)
 
         frame.addView(
             scroll,
@@ -964,19 +1124,35 @@ class MainActivity : Activity() {
         if (screen != null) showHome() else super.onBackPressed()
     }
 
+    private fun formatTrackDuration(ms: Long): String {
+        if (ms <= 0L) return ""
+        val totalSec = ms / 1000L
+        val mins = totalSec / 60L
+        val secs = totalSec % 60L
+        return String.format(java.util.Locale.getDefault(), "%d:%02d", mins, secs)
+    }
+
+    private fun artistSubtitle(n: ArtState.Now): String {
+        val artist = n.artist.ifBlank { "Unknown artist" }
+        val dur = formatTrackDuration(n.durationMs)
+        return if (dur.isNotEmpty()) "$artist • $dur" else artist
+    }
+
     private fun updateNowPlaying() {
         val n = ArtState.now
         val a = n.art
         val trackKey = if (a != null && n.title.isNotBlank()) {
-            "${n.title}|${n.artist}"
+            "${n.title}|${n.artist}|${n.durationMs}"
         } else {
             "idle"
         }
         val trackChanged = trackKey != lastRenderedTrack
         lastRenderedTrack = trackKey
 
-        val prevPlaying = hasNowPlaying
         hasNowPlaying = a != null && n.title.isNotBlank()
+        heroArt.setArtwork(if (hasNowPlaying) a else null)
+        visualizer.setPlaying(hasNowPlaying)
+
         if (trackChanged) {
             cover.animate().cancel()
             cover.animate().alpha(0f).scaleX(0.90f).scaleY(0.90f)
@@ -998,7 +1174,7 @@ class MainActivity : Activity() {
                         if (label === npTitle) {
                             label.text = if (hasNowPlaying) n.title else "Nothing playing"
                         } else {
-                            label.text = if (hasNowPlaying) n.artist.ifBlank { "Unknown artist" }
+                            label.text = if (hasNowPlaying) artistSubtitle(n)
                             else "Play a song on Spotify"
                         }
                         label.animate().alpha(1f).translationY(0f)
@@ -1012,64 +1188,11 @@ class MainActivity : Activity() {
             npTitle.text = "Nothing playing"
             npArtist.text = "Play a song on Spotify"
         }
-        npStatus.text = if (hasNowPlaying) "LIVE" else "IDLE"
-        if (prevPlaying != hasNowPlaying) {
-            npStatus.animate().cancel()
-            npStatus.scaleX = 0.84f
-            npStatus.scaleY = 0.84f
-            npStatus.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(260L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.8f))
-                .start()
-        }
-        updateDotPulse()
         binder.reapply()
-    }
-
-    private fun updateDotPulse() {
-        if (hasNowPlaying) {
-            if (dotPulse == null && ::dot.isInitialized) {
-                dotPulse = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 1150L
-                    repeatCount = android.animation.ValueAnimator.INFINITE
-                    repeatMode = android.animation.ValueAnimator.REVERSE
-                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-                    addUpdateListener {
-                        val t = it.animatedValue as Float
-                        dot.scaleX = 1f + 0.24f * t
-                        dot.scaleY = 1f + 0.24f * t
-                        dot.alpha = 1f - 0.28f * t
-                    }
-                    start()
-                }
-            }
-        } else {
-            stopDotPulse()
-        }
-    }
-
-    private fun stopDotPulse() {
-        dotPulse?.cancel()
-        dotPulse = null
-        if (::dot.isInitialized) {
-            dot.scaleX = 1f
-            dot.scaleY = 1f
-            dot.alpha = 1f
-        }
     }
 
     private fun refresh() {
         notifState = notifOn()
-
-        statusTitle.text =
-            if (notifState) "Listening for music"
-            else "Notification access is off"
-
-        statusSub.text =
-            if (notifState) "Play a song on Spotify and I'll do the rest"
-            else "Tap the Notifications card to turn it on"
 
         var ready = 0
         for (t in tiles) {
@@ -1146,7 +1269,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        stopDotPulse()
+        if (::visualizer.isInitialized) visualizer.setPlaying(false)
         binder.detach()
         screen?.detach()
         ArtState.listeners.remove(artListener)
