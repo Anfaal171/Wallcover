@@ -337,7 +337,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { search = s?.toString().orEmpty(); renderItemsInto(itemsContainer) }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { search = s?.toString().orEmpty(); renderItemsInto(itemsContainer, animate = false) }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
@@ -371,7 +371,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         return root
     }
 
-    private fun renderItemsInto(container: LinearLayout) {
+    private fun renderItemsInto(container: LinearLayout, animate: Boolean = true) {
         container.removeAllViews()
         val q = search.trim().lowercase(Locale.getDefault())
         val items = WallpaperVault.list(act).filter {
@@ -412,7 +412,19 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             }
             val thumbnailTag = art.tag
             WallpaperVault.loadThumbnailAsync(item, ui.dp(176)) { bitmap ->
-                if (art.tag == thumbnailTag && bitmap != null) art.setImageBitmap(bitmap)
+                if (art.tag == thumbnailTag && bitmap != null) {
+                    art.setImageBitmap(bitmap)
+                    art.alpha = 0f
+                    art.scaleX = 1.06f
+                    art.scaleY = 1.06f
+                    art.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(220L)
+                        .setInterpolator(ui.easeOut())
+                        .start()
+                }
             }
             artFrame.addView(art, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
 
@@ -499,6 +511,9 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             card.setOnClickListener { showPreview(item) }
             container.addView(card, ui.mw(0, 10))
         }
+        if (animate) {
+            ui.staggerEnter(container, baseDelayMs = 20L, distanceDp = 16)
+        }
     }
 
     private fun showPreview(item: VaultItem) {
@@ -507,8 +522,8 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             alpha = 0f
-            scaleX = 0.94f
-            scaleY = 0.94f
+            scaleX = 0.88f
+            scaleY = 0.88f
         }
         val dialog = AlertDialog.Builder(act)
             .setTitle(item.title)
@@ -520,8 +535,8 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(280L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                .setDuration(300L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.3f))
                 .start()
         }
         dialog.show()

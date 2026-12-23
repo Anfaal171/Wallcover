@@ -27,9 +27,15 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     private var scroll: ScrollView? = null
     private var refreshTask: Runnable? = null
     private var selected = 0
+    private val heroAnimators = mutableListOf<android.animation.ValueAnimator>()
+
+    private fun cancelHeroAnimations() {
+        heroAnimators.forEach { it.cancel() }
+        heroAnimators.clear()
+    }
 
     override fun attach() { binder.attach(); startRefresh() }
-    override fun detach() { stopRefresh(); binder.detach() }
+    override fun detach() { cancelHeroAnimations(); stopRefresh(); binder.detach() }
     override fun stop() = detach()
 
     override fun view(): View {
@@ -39,7 +45,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             clipToPadding = false
         }
         scroll = page
-        page.addView(buildContent())
+        page.addView(buildContent(animateData = true))
         binder.attach()
         startRefresh()
         return page
@@ -176,7 +182,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
     }
 
-    private fun buildContent(): View {
+    private fun buildContent(animateData: Boolean = false): View {
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(32))
@@ -227,13 +233,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val periodHost = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             tag = "wrapped_period_host"
-            addView(renderPeriodData())
+            addView(renderPeriodData(animateData))
         }
         root.addView(periodHost)
         return root
     }
 
-    private fun renderPeriodData(): View {
+    private fun renderPeriodData(animateData: Boolean): View {
         val period = periods()[selected]
         val data = loadStats(period)
         val body = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -250,18 +256,35 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
             letterSpacing = 0.12f
         })
-        hero.addView(ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
+        val durationLabel = ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
             typeface = ui.font(true)
             setPadding(0, ui.dp(8), 0, ui.dp(4))
-        })
+        }
+        hero.addView(durationLabel)
         val heroFooter = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        heroFooter.addView(ui.label("◈  ${data.plays} QUALIFYING PLAYS", 11f, Role.DIM, true))
+        val playsLabel = ui.label("◈  ${data.plays} QUALIFYING PLAYS", 11f, Role.DIM, true)
+        heroFooter.addView(playsLabel)
         hero.addView(heroFooter, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
             topMargin = ui.dp(6)
         })
+        if (animateData && (data.duration > 0L || data.plays > 0)) {
+            val ease = ui.easeOut()
+            val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 520L
+                startDelay = 90L
+                interpolator = ease
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    durationLabel.text = formatDuration((data.duration * t).toLong())
+                    playsLabel.text = "◈  ${(data.plays * t + 0.5f).toInt()} QUALIFYING PLAYS"
+                }
+                start()
+            }
+            heroAnimators.add(anim)
+        }
         body.addView(hero)
 
         if (data.plays > 0) {
@@ -323,7 +346,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(8))
             ui.glassBg(this, 18)
         }
-        chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui), LinearLayout.LayoutParams(
+        chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui, animateData), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
         ))
         body.addView(chartPanel, LinearLayout.LayoutParams(
@@ -451,22 +474,23 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
 
     private fun refreshContent(animatePeriod: Boolean = true) {
         val page = scroll ?: return
+        cancelHeroAnimations()
         val y = page.scrollY
         page.removeAllViews()
-        val content = buildContent()
+        val content = buildContent(animateData = animatePeriod)
         page.addView(content)
 
         // Move only the report panel. Keep the page header and tab rail steady.
         val periodHost = content.findViewWithTag<android.view.View>("wrapped_period_host")
         if (animatePeriod && periodHost != null) {
             val direction = if (selected >= lastRenderedPeriod) 1f else -1f
-            periodHost.alpha = 0.72f
-            periodHost.translationX = ui.dp(24).toFloat() * direction
+            periodHost.alpha = 0.85f
+            periodHost.translationX = ui.dp(28).toFloat() * direction
             periodHost.animate()
                 .alpha(1f)
                 .translationX(0f)
-                .setDuration(260L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .setDuration(300L)
+                .setInterpolator(ui.easeOut())
                 .start()
         }
         lastRenderedPeriod = selected
@@ -499,13 +523,17 @@ private class TrendBars(
     private val values: List<Pair<String, Long>>,
     private val periodType: Int,
     binder: ThemeBinder,
-    ui: ThemedUi
+    private val ui: ThemedUi,
+    private val animateIn: Boolean
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var accent = android.graphics.Color.DKGRAY
     private var muted = android.graphics.Color.GRAY
     private var labelColor = android.graphics.Color.GRAY
     private val radius = ui.dp(5).toFloat()
+    private var progress = if (animateIn) 0f else 1f
+    private var animator: android.animation.ValueAnimator? = null
+
     init {
         binder.bind {
             accent = it.accent
@@ -513,6 +541,30 @@ private class TrendBars(
             labelColor = it.textDim
             invalidate()
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (animateIn && progress < 1f && animator == null && values.any { it.second > 0L }) {
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 620L
+                startDelay = 120L
+                interpolator = ui.easeOut()
+                addUpdateListener {
+                    progress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        } else if (!values.any { it.second > 0L }) {
+            progress = 1f
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -539,9 +591,14 @@ private class TrendBars(
             paint.textAlign = Paint.Align.CENTER
             canvas.drawText("NO LISTENING ACTIVITY YET", width / 2f, (chartTop + base) / 2f, paint)
         }
+        val spread = 0.45f
+        val count = values.size.coerceAtLeast(1)
         values.forEachIndexed { index, item ->
             val left = index * slot + (slot - barWidth) / 2f
-            val barHeight = (base - chartTop) * (item.second / max)
+            val delayFrac = if (count > 1) (index.toFloat() / (count - 1)) * spread else 0f
+            val local = ((progress - delayFrac) / (1f - spread)).coerceIn(0f, 1f)
+            val eased = 1f - (1f - local) * (1f - local) * (1f - local)
+            val barHeight = (base - chartTop) * (item.second / max) * eased
             paint.color = if (item.second > 0) accent else muted
             canvas.drawRoundRect(RectF(left, base - barHeight, left + barWidth, base), radius, radius, paint)
 

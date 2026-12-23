@@ -34,12 +34,36 @@ import kotlin.math.min
 
 class SparkleView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0f
+    private var twinkle: android.animation.ValueAnimator? = null
 
     var accent: Int = 0xFFA3FF8A.toInt()
         set(value) {
             field = value
             invalidate()
         }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (twinkle == null) {
+            twinkle = android.animation.ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
+                duration = 3200L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    phase = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        twinkle?.cancel()
+        twinkle = null
+        super.onDetachedFromWindow()
+    }
 
     private fun star(cx: Float, cy: Float, r: Float): Path {
         val p = Path()
@@ -63,9 +87,12 @@ class SparkleView(context: Context) : View(context) {
             "0011100",
             "0001000"
         )
-        fun pixelStar(cx: Float, cy: Float, scale: Float, color: Int) {
+        fun pixelStar(cx: Float, cy: Float, baseScale: Float, offset: Float, color: Int) {
+            val wave = ((kotlin.math.sin((phase + offset).toDouble()) + 1.0) * 0.5).toFloat()
+            val scale = baseScale * (0.86f + 0.18f * wave)
+            val alpha = (180 + (75 * wave)).toInt().coerceIn(0, 255)
             paint.style = Paint.Style.FILL
-            paint.color = color
+            paint.color = (color and 0x00FFFFFF) or (alpha shl 24)
             val unit = cell * scale
             val left = cx - unit * 3.5f
             val top = cy - unit * 3.5f
@@ -81,9 +108,9 @@ class SparkleView(context: Context) : View(context) {
                 }
             }
         }
-        pixelStar(width * 0.62f, height * 0.50f, 1.0f, accent)
-        pixelStar(width * 0.18f, height * 0.78f, 0.34f, accent)
-        pixelStar(width * 0.30f, height * 0.16f, 0.20f, accent)
+        pixelStar(width * 0.62f, height * 0.50f, 1.0f, 0f, accent)
+        pixelStar(width * 0.18f, height * 0.78f, 0.34f, 2.1f, accent)
+        pixelStar(width * 0.30f, height * 0.16f, 0.20f, 4.2f, accent)
     }
 }
 
@@ -116,6 +143,7 @@ class MainActivity : Activity() {
     private var homeView: View? = null
     private var screen: SubScreen? = null
     private var transitionToken = 0
+    private var dotPulse: android.animation.ValueAnimator? = null
     private var notifState = false
     private var lastLight = false
 
@@ -987,7 +1015,40 @@ class MainActivity : Activity() {
             npArtist.text = "Play a song on Spotify"
         }
         npStatus.text = if (hasNowPlaying) "LIVE" else "IDLE"
+        updateDotPulse()
         binder.reapply()
+    }
+
+    private fun updateDotPulse() {
+        if (hasNowPlaying) {
+            if (dotPulse == null && ::dot.isInitialized) {
+                dotPulse = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 1150L
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                    addUpdateListener {
+                        val t = it.animatedValue as Float
+                        dot.scaleX = 1f + 0.24f * t
+                        dot.scaleY = 1f + 0.24f * t
+                        dot.alpha = 1f - 0.28f * t
+                    }
+                    start()
+                }
+            }
+        } else {
+            stopDotPulse()
+        }
+    }
+
+    private fun stopDotPulse() {
+        dotPulse?.cancel()
+        dotPulse = null
+        if (::dot.isInitialized) {
+            dot.scaleX = 1f
+            dot.scaleY = 1f
+            dot.alpha = 1f
+        }
     }
 
     private fun refresh() {
@@ -1076,6 +1137,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        stopDotPulse()
         binder.detach()
         screen?.detach()
         ArtState.listeners.remove(artListener)
