@@ -930,6 +930,7 @@ class ListeningStatsScreen(
                 }
                 val position = scroll.scrollY
                 scroll.removeAllViews()
+                binder.clear()
                 scroll.addView(buildContent())
                 scroll.post { scroll.scrollTo(0, position) }
                 handler.postDelayed(this, 3000)
