@@ -250,6 +250,7 @@ class WallpaperVaultScreen(private val act: Activity, private val onClose: () ->
         val page = scroll ?: return
         val y = page.scrollY
         page.removeAllViews()
+        binder.clear()
         page.addView(buildContent())
         page.post { page.scrollTo(0, y) }
     }
