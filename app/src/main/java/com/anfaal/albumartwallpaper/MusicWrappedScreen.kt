@@ -477,6 +477,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         cancelHeroAnimations()
         val y = page.scrollY
         page.removeAllViews()
+        binder.clear()
         val content = buildContent(animateData = animatePeriod)
         page.addView(content)
 
