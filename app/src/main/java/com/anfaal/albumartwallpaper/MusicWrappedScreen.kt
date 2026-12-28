@@ -4,9 +4,6 @@ import android.app.Activity
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -18,10 +15,12 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 private data class WrappedPeriod(val label: String, val start: Long, val end: Long, val buckets: List<Pair<String, Long>>)
+private data class TopSongStat(val title: String, val artist: String, val album: String, val plays: Int)
 private data class WrappedStats(
     val plays: Int, val duration: Long,
     val artists: List<Pair<String, Int>>, val albums: List<Pair<String, Int>>,
-    val genres: List<Pair<String, Int>>, val bucketMinutes: List<Pair<String, Long>>
+    val genres: List<Pair<String, Int>>, val bucketMinutes: List<Pair<String, Long>>,
+    val topSongs: List<TopSongStat>
 )
 
 class MusicWrappedScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
@@ -30,7 +29,9 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val artIo = Executors.newSingleThreadExecutor()
     private val artCache = HashMap<String, Bitmap>()
+    private val songArtCache = HashMap<String, Bitmap>()
     @Volatile private var vaultArtMap: Map<String, File> = emptyMap()
+    @Volatile private var vaultSongMap: Map<String, File> = emptyMap()
     private var vaultIndexed = false
     private var alive = true
     private var scroll: ScrollView? = null
@@ -186,7 +187,26 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             }
             bucket.first to (bucketDuration / 60000L)
         }
-        return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend)
+        val topSongs = ArrayList<TopSongStat>()
+        db.rawQuery(
+            "SELECT title, artist, album, COUNT(*) AS n, COALESCE(SUM(duration_ms), 0) AS total_ms " +
+                "FROM sessions WHERE started_at >= ? AND started_at < ? AND TRIM(title) != '' " +
+                "GROUP BY LOWER(TRIM(title)), LOWER(TRIM(artist)) " +
+                "ORDER BY n DESC, total_ms DESC LIMIT 3",
+            arrayOf(period.start.toString(), period.end.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                topSongs.add(
+                    TopSongStat(
+                        title = c.getString(0) ?: "",
+                        artist = c.getString(1) ?: "",
+                        album = c.getString(2) ?: "",
+                        plays = c.getInt(3)
+                    )
+                )
+            }
+        }
+        return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend, topSongs)
     }
 
     private fun pixelTypeface(): android.graphics.Typeface = try {
@@ -352,19 +372,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             body.addView(highlights)
         }
 
-        addSectionHeading(body, "01", "LISTENING TREND", 18)
-        val chartPanel = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            // Reserve a clean label gutter inside the chart card.
-            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(8))
-            ui.glassBg(this, 18)
-        }
-        chartPanel.addView(TrendBars(act, data.bucketMinutes, selected, binder, ui, animateData), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(142)
-        ))
-        body.addView(chartPanel, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP
-        ).apply { bottomMargin = ui.dp(8) })
+        addTopSongPosters(body, data.topSongs)
         addTopArtistPills(body, data.artists)
         addRankings(body, "Top albums", data.albums)
         addRankings(body, "Top genres", data.genres)
@@ -381,19 +389,123 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         try {
             artIo.execute {
                 val map = HashMap<String, File>()
+                val songMap = HashMap<String, File>()
                 try {
                     for (item in WallpaperVault.list(act)) {
+                        if (!item.image.isFile) continue
                         val k = item.artist.trim().lowercase(Locale.US)
-                        if (k.isNotEmpty() && !map.containsKey(k) && item.image.isFile) {
+                        if (k.isNotEmpty() && !map.containsKey(k)) {
                             map[k] = item.image
+                        }
+                        val sk = "${item.title.trim().lowercase(Locale.US)}|${k}"
+                        if (item.title.isNotBlank() && !songMap.containsKey(sk)) {
+                            songMap[sk] = item.image
                         }
                     }
                 } catch (_: Exception) {
                 }
                 vaultArtMap = map
-                if (alive && map.isNotEmpty()) handler.post { onIndexed() }
+                vaultSongMap = songMap
+                if (alive && (map.isNotEmpty() || songMap.isNotEmpty())) handler.post { onIndexed() }
             }
         } catch (_: Exception) {
+        }
+    }
+
+    private fun loadSongArtAsync(song: TopSongStat, onBitmap: (Bitmap) -> Unit) {
+        val key = "${song.title.trim().lowercase(Locale.US)}|${song.artist.trim().lowercase(Locale.US)}"
+        val cached = songArtCache[key]
+        if (cached != null && !cached.isRecycled) {
+            onBitmap(cached)
+            return
+        }
+        val now = ArtState.now
+        if (now.art != null &&
+            now.title.trim().equals(song.title.trim(), ignoreCase = true) &&
+            now.artist.trim().equals(song.artist.trim(), ignoreCase = true)
+        ) {
+            songArtCache[key] = now.art
+            onBitmap(now.art)
+            return
+        }
+        if (artIo.isShutdown) return
+        val localFile = MusicMetadataEnricher.getCachedSongImageFile(act, song.title, song.artist) ?: vaultSongMap[key]
+        if (localFile != null && localFile.isFile) {
+            try {
+                artIo.execute {
+                    val bmp = decodeSmall(localFile, 320)
+                    if (bmp != null) {
+                        songArtCache[key] = bmp
+                        if (alive) handler.post { onBitmap(bmp) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            return
+        }
+        MusicMetadataEnricher.fetchSongArtworkAsync(act, song.title, song.artist, song.album) { downloaded ->
+            if (!alive || artIo.isShutdown) return@fetchSongArtworkAsync
+            try {
+                artIo.execute {
+                    val bmp = decodeSmall(downloaded, 320)
+                    if (bmp != null) {
+                        songArtCache[key] = bmp
+                        if (alive) handler.post { onBitmap(bmp) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun addTopSongPosters(root: LinearLayout, songs: List<TopSongStat>) {
+        addSectionHeading(root, "01", "TOP SONGS", 18)
+        if (songs.isEmpty()) {
+            root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
+                typeface = ui.font(true)
+                setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(6))
+            })
+            return
+        }
+        val initPalette = JourneyPalette.from(ThemeManager.shown)
+        val row = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val cards = ArrayList<Pair<TopSongStat, TopSongPosterCardView>>()
+        val topThree = songs.take(3)
+        topThree.forEachIndexed { idx, song ->
+            val playsText = "${song.plays} ${if (song.plays == 1) "play" else "plays"}"
+            val card = TopSongPosterCardView(
+                context = act,
+                initialPalette = initPalette,
+                rank = idx + 1,
+                songTitle = song.title,
+                playsLabel = playsText
+            )
+            binder.bind { p -> card.palette = JourneyPalette.from(p) }
+            loadSongArtAsync(song) { bmp -> card.artwork = bmp }
+            cards.add(song to card)
+            row.addView(
+                card,
+                LinearLayout.LayoutParams(0, ui.dp(236), 1f).apply {
+                    leftMargin = if (idx == 0) 0 else ui.dp(4)
+                    rightMargin = if (idx == 2) 0 else ui.dp(4)
+                }
+            )
+        }
+        // Keep clean 3-column proportions when fewer than 3 songs were played in this period.
+        repeat((3 - topThree.size).coerceAtLeast(0)) {
+            row.addView(View(act), LinearLayout.LayoutParams(0, ui.dp(236), 1f))
+        }
+        root.addView(row, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
+            bottomMargin = ui.dp(6)
+        })
+        ensureVaultIndexAsync {
+            cards.forEach { (song, view) ->
+                if (view.artwork == null) {
+                    loadSongArtAsync(song) { bmp -> view.artwork = bmp }
+                }
+            }
         }
     }
 
@@ -655,107 +767,5 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val minutes = (ms / 60000L).coerceAtLeast(0)
         val hours = minutes / 60
         return if (hours > 0) String.format(Locale.getDefault(), "%dh %02dm", hours, minutes % 60) else "${minutes}m"
-    }
-}
-
-private class TrendBars(
-    context: android.content.Context,
-    private val values: List<Pair<String, Long>>,
-    private val periodType: Int,
-    binder: ThemeBinder,
-    private val ui: ThemedUi,
-    private val animateIn: Boolean
-) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var accent = android.graphics.Color.DKGRAY
-    private var muted = android.graphics.Color.GRAY
-    private var labelColor = android.graphics.Color.GRAY
-    private val radius = ui.dp(5).toFloat()
-    private var progress = if (animateIn) 0f else 1f
-    private var animator: android.animation.ValueAnimator? = null
-
-    init {
-        binder.bind {
-            accent = it.accent
-            muted = it.glassStroke
-            labelColor = it.textDim
-            invalidate()
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (animateIn && progress < 1f && animator == null && values.any { it.second > 0L }) {
-            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 620L
-                startDelay = 120L
-                interpolator = ui.easeOut()
-                addUpdateListener {
-                    progress = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        } else if (!values.any { it.second > 0L }) {
-            progress = 1f
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        animator?.cancel()
-        animator = null
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (values.isEmpty()) return
-        val hasActivity = values.any { it.second > 0L }
-        val max = (values.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
-        val slot = width.toFloat() / values.size
-        val barWidth = (slot * 0.56f).coerceAtLeast((3f * resources.displayMetrics.density))
-        val labelBand = 28f * resources.displayMetrics.scaledDensity
-        val base = height - labelBand
-        val chartTop = height * 0.08f
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = resources.displayMetrics.density
-        paint.color = muted
-        for (line in 0..3) {
-            val y = chartTop + (base - chartTop) * line / 3f
-            canvas.drawLine(0f, y, width.toFloat(), y, paint)
-        }
-        paint.style = Paint.Style.FILL
-        if (!hasActivity) {
-            paint.color = labelColor
-            paint.textSize = 11.5f * resources.displayMetrics.scaledDensity
-            paint.textAlign = Paint.Align.CENTER
-            canvas.drawText("NO LISTENING ACTIVITY YET", width / 2f, (chartTop + base) / 2f, paint)
-        }
-        val spread = 0.45f
-        val count = values.size.coerceAtLeast(1)
-        values.forEachIndexed { index, item ->
-            val left = index * slot + (slot - barWidth) / 2f
-            val delayFrac = if (count > 1) (index.toFloat() / (count - 1)) * spread else 0f
-            val local = ((progress - delayFrac) / (1f - spread)).coerceIn(0f, 1f)
-            val eased = 1f - (1f - local) * (1f - local) * (1f - local)
-            val barHeight = (base - chartTop) * (item.second / max) * eased
-            paint.color = if (item.second > 0) accent else muted
-            canvas.drawRoundRect(RectF(left, base - barHeight, left + barWidth, base), radius, radius, paint)
-
-            val showLabel = when (periodType) {
-                0 -> true
-                1 -> index % 2 == 0
-                else -> true
-            }
-            if (showLabel) {
-                paint.color = labelColor
-                paint.textSize = 10.5f * resources.displayMetrics.scaledDensity
-                paint.textAlign = Paint.Align.CENTER
-                // Keep x-axis labels centred in the reserved band, clear of
-                // the card's lower border and hard offset shadow.
-                val labelBaseline = height - labelBand / 2f + paint.textSize * 0.35f
-                canvas.drawText(item.first, left + barWidth / 2f, labelBaseline, paint)
-            }
-        }
     }
 }

@@ -154,6 +154,7 @@ object MusicMetadataEnricher {
     }
 
     private const val ARTIST_ART_DIR = "artist_art"
+    private const val SONG_ART_DIR = "song_art"
     private const val ARTIST_ART_MISS_COOLDOWN_MS = 3L * 24L * 3600L * 1000L
     private const val MAX_ARTIST_IMG_BYTES = 4 * 1024 * 1024
     private val imageExecutor = Executors.newFixedThreadPool(2)
@@ -163,6 +164,121 @@ object MusicMetadataEnricher {
         val norm = primaryArtist(artistName).lowercase(Locale.US)
         val digest = MessageDigest.getInstance("SHA-256").digest(norm.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    private fun songKeyHash(title: String, artist: String): String {
+        val norm = "${normAlpha(title)}|${normAlpha(primaryArtist(artist))}"
+        val digest = MessageDigest.getInstance("SHA-256").digest(norm.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    fun getCachedSongImageFile(ctx: Context, title: String, artist: String): File? {
+        if (title.isBlank()) return null
+        val dir = File(ctx.cacheDir, SONG_ART_DIR)
+        val f = File(dir, "${songKeyHash(title, artist)}.jpg")
+        return if (f.isFile && f.length() > 100L) f else null
+    }
+
+    fun fetchSongArtworkAsync(
+        ctx: Context,
+        title: String,
+        artist: String,
+        album: String = "",
+        onReady: (File) -> Unit
+    ) {
+        if (title.isBlank()) return
+        val existing = getCachedSongImageFile(ctx, title, artist)
+        if (existing != null) {
+            onReady(existing)
+            return
+        }
+        val hash = "song_${songKeyHash(title, artist)}"
+        synchronized(imageInFlight) {
+            if (!imageInFlight.add(hash)) return
+        }
+        val appCtx = ctx.applicationContext
+        val rawHash = songKeyHash(title, artist)
+        imageExecutor.execute {
+            try {
+                val dir = File(appCtx.cacheDir, SONG_ART_DIR)
+                if (!dir.exists()) dir.mkdirs()
+                val target = File(dir, "$rawHash.jpg")
+                val missMarker = File(dir, "$rawHash.miss")
+                if (missMarker.isFile && System.currentTimeMillis() - missMarker.lastModified() < ARTIST_ART_MISS_COOLDOWN_MS) {
+                    return@execute
+                }
+                val bytes = fetchItunesSongArtwork(title, primaryArtist(artist), album)
+                if (bytes != null && bytes.size > 100) {
+                    val tmp = File(dir, "$rawHash.jpg.tmp")
+                    tmp.writeBytes(bytes)
+                    if (target.exists()) target.delete()
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                        tmp.delete()
+                    }
+                    missMarker.delete()
+                    if (target.isFile && target.length() > 100L) {
+                        main.post { onReady(target) }
+                    }
+                } else {
+                    try { missMarker.writeText("0") } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {
+            } finally {
+                synchronized(imageInFlight) { imageInFlight.remove(hash) }
+            }
+        }
+    }
+
+    private fun fetchItunesSongArtwork(title: String, artist: String, album: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val queryText = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+            val q = URLEncoder.encode(queryText, "UTF-8")
+            val url = URL("https://itunes.apple.com/search?term=$q&media=music&entity=song&limit=10")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Coverwall/1.0")
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = JSONObject(body).optJSONArray("results") ?: return null
+            val wantT = normAlpha(title)
+            val wantA = normAlpha(artist)
+            val wantAlb = normAlpha(album)
+            var bestUrl: String? = null
+            var bestScore = -1
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val t = normAlpha(item.optString("trackName", ""))
+                val a = normAlpha(item.optString("artistName", ""))
+                val alb = normAlpha(item.optString("collectionName", ""))
+                val raw = item.optString("artworkUrl100", "")
+                if (raw.isBlank()) continue
+                var score = 0
+                if (t == wantT) score += 8
+                else if (t.contains(wantT) || wantT.contains(t)) score += 4
+                if (wantA.isNotBlank()) {
+                    if (a == wantA) score += 8
+                    else if (a.contains(wantA) || wantA.contains(a)) score += 4
+                }
+                if (wantAlb.isNotBlank() && (alb == wantAlb || alb.contains(wantAlb) || wantAlb.contains(alb))) {
+                    score += 4
+                }
+                if (score > bestScore && score >= 4) {
+                    bestScore = score
+                    bestUrl = raw
+                }
+            }
+            val scaled = bestUrl?.replace(Regex("\\d+x\\d+bb"), "600x600bb") ?: return null
+            downloadBytes(scaled)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     fun getCachedArtistImageFile(ctx: Context, artistName: String): File? {

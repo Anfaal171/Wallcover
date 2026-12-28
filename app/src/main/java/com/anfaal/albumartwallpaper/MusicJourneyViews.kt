@@ -1239,3 +1239,212 @@ class ArtistPillBannerView(
         }
     }
 }
+
+class TopSongPosterCardView(
+    context: Context,
+    initialPalette: JourneyPalette,
+    private val rank: Int,
+    private val songTitle: String,
+    private val playsLabel: String
+) : View(context) {
+
+    var palette: JourneyPalette = initialPalette
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var artwork: Bitmap? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val titlePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val rankPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val cardRect = RectF()
+    private val shadowRect = RectF()
+    private val imgDst = RectF()
+    private val imgSrc = android.graphics.Rect()
+    private val clipPath = Path()
+
+    private val condensedFont: Typeface = try {
+        Typeface.createFromAsset(context.assets, "fonts/Anton-Regular.ttf")
+    } catch (_: Exception) {
+        try {
+            Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+        } catch (_: Exception) {
+            Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        }
+    }
+
+    private val subFont: Typeface = try {
+        Typeface.createFromAsset(context.assets, "fonts/Poppins-Medium.ttf")
+    } catch (_: Exception) {
+        Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+
+    private fun luma(color: Int): Float {
+        val r = ((color shr 16) and 255) / 255f
+        val g = ((color shr 8) and 255) / 255f
+        val b = (color and 255) / 255f
+        return 0.299f * r + 0.587f * g + 0.114f * b
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val shadowOffset = 3f * d
+        val strokeW = 1.6f * d
+        val pad = strokeW / 2f + 0.5f * d
+        val ch = h - shadowOffset - pad * 2f
+        val cw = w - pad * 2f
+        if (cw <= 0f || ch <= 0f) return
+        val radius = 16f * d
+
+        cardRect.set(pad, pad, pad + cw, pad + ch)
+        shadowRect.set(pad, pad + shadowOffset, pad + cw, pad + ch + shadowOffset)
+
+        val pillBg = if (palette.dark) {
+            mixArgb(palette.text, 0xFFF7F4F0.toInt(), 0.72f)
+        } else {
+            mixArgb(palette.cardFill, 0xFFFFFFFF.toInt(), 0.72f)
+        }
+        val rankColor = if (luma(palette.accent) > 0.62f) {
+            mixArgb(palette.accent, 0xFF14161A.toInt(), 0.45f)
+        } else {
+            palette.accent
+        }
+        val subColor = 0xFF5A606B.toInt()
+
+        // Hard offset shadow
+        fillPaint.color = palette.shadow
+        canvas.drawRoundRect(shadowRect, radius, radius, fillPaint)
+
+        // Clip contents cleanly inside the vertical poster card
+        val save = canvas.save()
+        clipPath.reset()
+        clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+
+        fillPaint.color = pillBg
+        canvas.drawRect(cardRect, fillPaint)
+
+        // Bottom artwork region filling ~52% of the card height
+        val artH = ch * 0.54f
+        val artTop = cardRect.bottom - artH
+        imgDst.set(cardRect.left, artTop, cardRect.right, cardRect.bottom)
+
+        val bmp = artwork
+        if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0) {
+            val dstRatio = imgDst.width() / imgDst.height()
+            val srcRatio = bmp.width.toFloat() / bmp.height.toFloat()
+            val srcW: Int
+            val srcH: Int
+            val srcL: Int
+            val srcT: Int
+            if (srcRatio > dstRatio) {
+                srcH = bmp.height
+                srcW = (bmp.height * dstRatio).toInt().coerceIn(1, bmp.width)
+                srcL = ((bmp.width - srcW) / 2f).toInt()
+                srcT = 0
+            } else {
+                srcW = bmp.width
+                srcH = (bmp.width / dstRatio).toInt().coerceIn(1, bmp.height)
+                srcL = 0
+                srcT = ((bmp.height - srcH) * 0.35f).toInt().coerceIn(0, (bmp.height - srcH).coerceAtLeast(0))
+            }
+            imgSrc.set(srcL, srcT, srcL + srcW, srcT + srcH)
+            canvas.drawBitmap(bmp, imgSrc, imgDst, imgPaint)
+        } else {
+            fillPaint.color = palette.chartColors[(rank - 1) % palette.chartColors.size]
+            canvas.drawRect(imgDst, fillPaint)
+            rankPaint.typeface = condensedFont
+            rankPaint.textSize = imgDst.width() * 0.42f
+            rankPaint.color = if (luma(fillPaint.color) > 0.56f) 0xFF14161A.toInt() else 0xFFFFFFFF.toInt()
+            canvas.drawText("♫", imgDst.centerX(), imgDst.centerY() + rankPaint.textSize * 0.34f, rankPaint)
+        }
+
+        // Seamless vertical fade from card surface down into the album art (zero harsh edge seam)
+        val transparentBg = pillBg and 0x00FFFFFF
+        fadePaint.shader = android.graphics.LinearGradient(
+            0f, artTop - 1f, 0f, artTop + artH * 0.32f,
+            intArrayOf(pillBg, (pillBg and 0x00FFFFFF) or 0xCC000000.toInt(), transparentBg),
+            floatArrayOf(0f, 0.32f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(cardRect.left, artTop - 1f, cardRect.right, artTop + artH * 0.34f, fadePaint)
+        fadePaint.shader = null
+
+        // Top section: centered uppercase song title + accent divider + / rank (+ subtle plays count)
+        val textMaxW = (cw - 14f * d).toInt().coerceAtLeast(20)
+        val cleanTitle = songTitle.trim().ifBlank { "UNKNOWN" }.uppercase()
+        titlePaint.typeface = condensedFont
+        titlePaint.color = rankColor
+        titlePaint.letterSpacing = 0.02f
+        var tSize = 15f * d
+        titlePaint.textSize = tSize
+        var layout = android.text.StaticLayout.Builder
+            .obtain(cleanTitle, 0, cleanTitle.length, titlePaint, textMaxW)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 0.94f)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+        while (layout.lineCount > 2 || (cleanTitle.length > 10 && tSize > 11.5f * d && layout.height > 36f * d)) {
+            tSize -= 0.8f * d
+            titlePaint.textSize = tSize
+            layout = android.text.StaticLayout.Builder
+                .obtain(cleanTitle, 0, cleanTitle.length, titlePaint, textMaxW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .setLineSpacing(0f, 0.94f)
+                .setIncludePad(false)
+                .setMaxLines(2)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+        }
+
+        val cx = cardRect.centerX()
+        val titleTop = cardRect.top + 16f * d
+        canvas.save()
+        canvas.translate(cx - textMaxW / 2f, titleTop)
+        layout.draw(canvas)
+        canvas.restore()
+
+        val divY = titleTop + layout.height + 8f * d
+        val divW = cw * 0.44f
+        fillPaint.color = rankColor
+        canvas.drawRoundRect(
+            RectF(cx - divW / 2f, divY, cx + divW / 2f, divY + 2.2f * d),
+            1.1f * d, 1.1f * d, fillPaint
+        )
+
+        rankPaint.typeface = condensedFont
+        rankPaint.color = rankColor
+        rankPaint.textSize = 18f * d
+        val rankBaseY = divY + 22f * d
+        canvas.drawText("/ $rank", cx, rankBaseY, rankPaint)
+
+        if (playsLabel.isNotBlank()) {
+            subPaint.typeface = subFont
+            subPaint.color = subColor
+            subPaint.textSize = 8.5f * d
+            canvas.drawText(playsLabel, cx, rankBaseY + 12f * d, subPaint)
+        }
+
+        canvas.restoreToCount(save)
+
+        // Crisp card border
+        strokePaint.color = palette.stroke
+        strokePaint.strokeWidth = strokeW
+        canvas.drawRoundRect(cardRect, radius, radius, strokePaint)
+    }
+}
