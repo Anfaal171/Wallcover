@@ -351,34 +351,34 @@ class HeroArtView(context: Context) : View(context) {
             )
             canvas.drawRect(0f, 0f, w, h, glowPaint)
 
-            // Strong top fade so Coverwall + headline stay razor-sharp even on pure white or black covers.
+            // Strong top fade so Coverwall + headline stay razor-sharp even on pure white or busy cutouts.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.42f,
-                intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0xCCFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                floatArrayOf(0f, 0.34f, 0.72f, 1f),
+                0f, 0f, 0f, h * 0.46f,
+                intArrayOf(0x00FFFFFF, 0x22FFFFFF, 0xAAFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                floatArrayOf(0f, 0.38f, 0.78f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.43f, maskPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.47f, maskPaint)
 
-            // Smooth bottom fade melting directly into the active theme background below Now Playing.
+            // Smooth bottom fade melting directly into the active theme background below the hero stage.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, h * 0.48f, 0f, h,
+                0f, h * 0.56f, 0f, h,
                 intArrayOf(0xFFFFFFFF.toInt(), 0xB8FFFFFF.toInt(), 0x38FFFFFF, 0x00FFFFFF),
-                floatArrayOf(0f, 0.42f, 0.78f, 1f),
+                floatArrayOf(0f, 0.45f, 0.80f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, h * 0.48f, w, h, maskPaint)
+            canvas.drawRect(0f, h * 0.56f, w, h, maskPaint)
 
             canvas.restoreToCount(save)
 
-            // Subtle top scrim tinted with the active theme's bgTop guarantees contrast behind text.
+            // Soft top scrim tinted with the active theme's bgTop guarantees contrast behind headline text.
             glowPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.36f,
-                intArrayOf((scrimColor and 0x00FFFFFF) or 0x9E000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x3D000000, 0x00000000),
+                0f, 0f, 0f, h * 0.42f,
+                intArrayOf((scrimColor and 0x00FFFFFF) or 0xCC000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x66000000, 0x00000000),
                 floatArrayOf(0f, 0.55f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.36f, glowPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.42f, glowPaint)
         }
 
         drawSkyClouds(canvas, w, h)
@@ -749,14 +749,37 @@ class MainActivity : Activity() {
 
     private lateinit var blurTarget: BlurTarget
     private lateinit var heroArt: HeroArtView
-    private lateinit var visualizer: AudioVisualizerView
-    private lateinit var setupCount: TextView
-    private lateinit var cover: ImageView
+    private lateinit var heroPreview: LiveWallPhonePreviewView
+    private lateinit var heroEq: StudioEqualizerView
+    private lateinit var heroActionBtn: TextView
+    private lateinit var headerStatusDot: PulsingDotView
+    private lateinit var headerStatusText: TextView
+    private lateinit var npDot: PulsingDotView
     private lateinit var npEyebrow: TextView
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
+    private lateinit var setupCount: TextView
+    private lateinit var todayCountTv: TextView
+    private lateinit var todaySubTv: TextView
+    private lateinit var vaultCountTv: TextView
+    private lateinit var vaultSubTv: TextView
+    private lateinit var recentRow: LinearLayout
+    private lateinit var recentEmptyTv: TextView
+    private lateinit var setupDrawer: LinearLayout
+    private lateinit var setupToggleTv: TextView
+    private lateinit var setupBarLabelTv: TextView
+    private lateinit var setupBarSubTv: TextView
+    private lateinit var setupBarIconTv: TextView
+    private lateinit var setupProgressTrack: FrameLayout
+    private lateinit var setupProgressFill: View
+    private lateinit var setupPips: List<View>
+    private var setupExpanded = false
+    private var setupUserToggled = false
     private var hasNowPlaying = false
     private var lastRenderedTrack = ""
+    private var defaultArtBmp: Bitmap? = null
+    private var defaultArtModified = -1L
+    private val homeDataExec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private val tiles = mutableListOf<Tile>()
     private var contentHost: FrameLayout? = null
@@ -1111,6 +1134,8 @@ class MainActivity : Activity() {
 
         val scrollContent = FrameLayout(this)
 
+        val initDc = DashboardColors.from(ThemeManager.shown)
+
         heroArt = HeroArtView(this)
         binder.bind { p ->
             val dc = DashboardColors.from(p)
@@ -1130,16 +1155,16 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(
-            ui.dp(18), ui.dp(26),
-            ui.dp(18), ui.dp(28)
+            ui.dp(16), ui.dp(22),
+            ui.dp(16), ui.dp(22)
         )
 
+        // 1. Top Brand Bar + Live Status Pill
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, ui.dp(12))
+            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(10))
         }
-        // Use the rounded dark C monogram mark alongside the theme-tinted Coverwall wordmark.
         val brandIcon = ImageView(this).apply {
             setImageResource(R.drawable.coverwall_brand_icon)
             contentDescription = null
@@ -1147,11 +1172,11 @@ class MainActivity : Activity() {
         }
         brandRow.addView(
             brandIcon,
-            LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply {
-                rightMargin = ui.dp(10)
+            LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply {
+                rightMargin = ui.dp(9)
             }
         )
-        val wordmarkHeightDp = 21
+        val wordmarkHeightDp = 19
         val wordmarkWidthDp = (wordmarkHeightDp * 594f / 94f).toInt()
         val brandWordmark = ImageView(this).apply {
             setImageResource(R.drawable.coverwall_wordmark)
@@ -1159,23 +1184,49 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(0, ui.dp(1), 0, 0)
         }
-        binder.bind { p ->
-            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(DashboardColors.from(p).text)
-        }
         brandRow.addView(
             brandWordmark,
             LinearLayout.LayoutParams(ui.dp(wordmarkWidthDp), ui.dp(wordmarkHeightDp))
         )
+        brandRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+
+        val statusPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(10), ui.dp(6), ui.dp(11), ui.dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openLiveWallpaperPicker() }
+        }
+        ui.pressFeedback(statusPill, pressDepthDp = 2)
+        headerStatusDot = PulsingDotView(this)
+        statusPill.addView(
+            headerStatusDot,
+            LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)).apply {
+                rightMargin = ui.dp(5)
+            }
+        )
+        headerStatusText = TextView(this).apply {
+            text = "LIVE"
+            textSize = 9.5f
+            typeface = ui.font(true)
+            letterSpacing = 0.06f
+            includeFontPadding = false
+        }
+        statusPill.addView(headerStatusText)
+        brandRow.addView(statusPill)
         root.addView(brandRow, ui.mw())
 
+        // 2. Crisp Pixel Headline
         val heading = TextView(this).apply {
-            textSize = 14.5f
+            textSize = 14f
             typeface = pixelTypeface()
             includeFontPadding = false
-            setLineSpacing(0f, 1.18f)
+            setLineSpacing(0f, 1.22f)
         }
         binder.bind { p ->
             val dc = DashboardColors.from(p)
+            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(dc.text)
             val s = SpannableString("PIXEL YOUR SOUND.\nOWN YOUR WALL.")
             s.setSpan(
                 ForegroundColorSpan(dc.accent),
@@ -1185,151 +1236,422 @@ class MainActivity : Activity() {
             )
             heading.text = s
             heading.setTextColor(dc.text)
+            statusPill.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(mixArgb(dc.cardFill, dc.bgTop, 0.14f))
+                cornerRadius = ui.dp(999).toFloat()
+                setStroke((1.3f * resources.displayMetrics.density).toInt().coerceAtLeast(2), dc.cardStroke)
+            }
+            headerStatusText.setTextColor(dc.text)
+            val isLive = isLiveWallpaperOn()
+            headerStatusDot.dotColor = when {
+                isLive && hasNowPlaying -> dc.greenDone
+                isLive -> dc.accent
+                else -> dc.pendingInk
+            }
+            headerStatusDot.active = isLive && hasNowPlaying
+            headerStatusText.text = when {
+                isLive && hasNowPlaying -> "LIVE"
+                isLive -> "READY"
+                else -> "SET UP"
+            }
         }
-        root.addView(heading, ui.mw(2, 0))
+        root.addView(heading, ui.mw(2, 16))
 
-        // Open breathing space reveals the blended hero album artwork.
-        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(122)))
-
-        // Prominent open Now Playing row (no outer card box).
-        val np = LinearLayout(this).apply {
+        // 3. Centerpiece Hero Studio Card: Miniature Live Wallpaper Phone Preview + Now Playing Controls
+        val stageCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, ui.dp(4), 0, ui.dp(18))
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(16))
         }
-
-        cover = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-            clipToOutline = true
+        heroPreview = LiveWallPhonePreviewView(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { selectTab(AppTab.PERSONALISE) }
         }
-        binder.bind { p -> cover.background = ui.rounded(DashboardColors.from(p).cardFill, 14) }
-        np.addView(
-            cover,
-            LinearLayout.LayoutParams(ui.dp(72), ui.dp(72)).apply {
+        stageCard.addView(
+            heroPreview,
+            LinearLayout.LayoutParams(ui.dp(96), ui.dp(166)).apply {
                 rightMargin = ui.dp(14)
             }
         )
 
-        val npCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val stageCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ui.dp(160), 1f)
+            gravity = Gravity.CENTER_VERTICAL
+        }
 
+        val npChip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(8), ui.dp(4), ui.dp(9), ui.dp(4))
+        }
+        npDot = PulsingDotView(this)
+        npChip.addView(
+            npDot,
+            LinearLayout.LayoutParams(ui.dp(9), ui.dp(9)).apply { rightMargin = ui.dp(5) }
+        )
         npEyebrow = TextView(this).apply {
             text = "NOW PLAYING"
-            textSize = 9.5f
+            textSize = 8.5f
             typeface = ui.font(true)
-            letterSpacing = 0.06f
+            letterSpacing = 0.07f
             includeFontPadding = false
         }
+        npChip.addView(npEyebrow)
+        stageCol.addView(
+            npChip,
+            LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply { bottomMargin = ui.dp(8) }
+        )
 
         npTitle = TextView(this).apply {
-            textSize = 21f
+            text = "Nothing playing"
+            textSize = 18.5f
             typeface = ui.font(true)
             includeFontPadding = false
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, ui.dp(4), 0, 0)
+            setLineSpacing(0f, 1.06f)
         }
+        stageCol.addView(npTitle, ui.mw(0, 3))
 
         npArtist = TextView(this).apply {
-            textSize = 13f
+            text = "Play a song on Spotify"
+            textSize = 11.5f
             typeface = ui.font(false)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, ui.dp(4), 0, 0)
         }
+        stageCol.addView(npArtist, ui.mw(0, 10))
 
-        npCol.addView(npEyebrow)
-        npCol.addView(npTitle)
-        npCol.addView(npArtist)
-        np.addView(npCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-
-        visualizer = AudioVisualizerView(this)
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            npEyebrow.setTextColor(dc.accent)
-            npTitle.setTextColor(dc.text)
-            npArtist.setTextColor(dc.textDim)
-            visualizer.accent = dc.accent
-        }
-        np.addView(
-            visualizer,
-            LinearLayout.LayoutParams(ui.dp(38), ui.dp(34)).apply {
-                leftMargin = ui.dp(10)
-            }
+        heroEq = StudioEqualizerView(this)
+        stageCol.addView(
+            heroEq,
+            LinearLayout.LayoutParams(ui.MATCH, ui.dp(28)).apply { bottomMargin = ui.dp(10) }
         )
 
-        root.addView(np, ui.mw(0, 4))
-
-        val initDc = DashboardColors.from(ThemeManager.shown)
-
-        val head = LinearLayout(this).apply {
+        val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
+        }
+        heroActionBtn = TextView(this).apply {
+            text = "STYLE WALL ›"
+            textSize = 9.5f
+            typeface = ui.font(true)
+            letterSpacing = 0.04f
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(9))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (!isLiveWallpaperOn()) openLiveWallpaperPicker()
+                else selectTab(AppTab.PERSONALISE)
+            }
+        }
+        ui.pressFeedback(heroActionBtn, pressDepthDp = 2)
+        actionRow.addView(heroActionBtn)
+        stageCol.addView(actionRow, ui.mw())
+
+        stageCard.addView(stageCol)
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            stageCard.background = makeDashboardCardDrawable(dc, ui::dp, resources.displayMetrics.density, 18, 5)
+            heroPreview.applyPalette(dc)
+            npChip.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(mixArgb(dc.cardFill, dc.accent, if (dc.dark) 0.22f else 0.14f))
+                cornerRadius = ui.dp(999).toFloat()
+            }
+            npDot.dotColor = if (hasNowPlaying) dc.accent else dc.textDim
+            npDot.active = hasNowPlaying
+            npEyebrow.setTextColor(if (hasNowPlaying) dc.accent else dc.textDim)
+            npTitle.setTextColor(dc.text)
+            npArtist.setTextColor(dc.textDim)
+            heroEq.accent = dc.accent
+            heroEq.inactiveColor = mixArgb(dc.cardFill, dc.textDim, 0.35f)
+            val liveOn = isLiveWallpaperOn()
+            heroActionBtn.text = if (liveOn) "STYLE WALL ›" else "SET WALLPAPER ›"
+            val btnFaceColor = if (liveOn) dc.accent else dc.greenDone
+            val btnTextColor = if (liveOn) dc.onAccent else dc.greenInk
+            val btnShadow = android.graphics.drawable.GradientDrawable().apply {
+                setColor(mixArgb(btnFaceColor, dc.cardShadow, if (dc.dark) 0.50f else 0.56f))
+                cornerRadius = ui.dp(9).toFloat()
+            }
+            val btnFace = android.graphics.drawable.GradientDrawable().apply {
+                setColor(btnFaceColor)
+                cornerRadius = ui.dp(9).toFloat()
+                setStroke((1.2f * resources.displayMetrics.density).toInt().coerceAtLeast(2), mixArgb(btnFaceColor, dc.cardStroke, 0.38f))
+            }
+            heroActionBtn.background = android.graphics.drawable.LayerDrawable(arrayOf(btnShadow, btnFace)).apply {
+                setLayerInset(1, 0, 0, 0, ui.dp(2))
+            }
+            heroActionBtn.setTextColor(btnTextColor)
+        }
+        root.addView(stageCard, ui.mw(0, 14))
+
+        // 4. Real-Data Bento Stats Row (Today + Vault)
+        val bentoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        fun makeStatCard(
+            marker: String,
+            label: String,
+            watermark: View,
+            onTap: () -> Unit
+        ): Triple<View, TextView, TextView> {
+            val card = FrameLayout(this).apply {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onTap() }
+            }
+            ui.pressFeedback(card, pressDepthDp = 3)
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(16))
+            }
+            val topLine = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val markerTv = TextView(this).apply {
+                text = marker
+                textSize = 10f
+                typeface = pixelTypeface()
+                includeFontPadding = false
+            }
+            val lblTv = TextView(this).apply {
+                text = label
+                textSize = 9.5f
+                typeface = ui.font(true)
+                letterSpacing = 0.06f
+                includeFontPadding = false
+                setPadding(ui.dp(6), 0, 0, 0)
+            }
+            topLine.addView(markerTv)
+            topLine.addView(lblTv)
+            col.addView(topLine)
+
+            val valueTv = TextView(this).apply {
+                text = "—"
+                textSize = 24f
+                typeface = ui.font(true)
+                includeFontPadding = false
+                setPadding(0, ui.dp(8), 0, ui.dp(2))
+            }
+            val subTv = TextView(this).apply {
+                text = "Loading…"
+                textSize = 10.5f
+                typeface = ui.font(false)
+                includeFontPadding = false
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            col.addView(valueTv)
+            col.addView(subTv)
+            card.addView(col, FrameLayout.LayoutParams(ui.MATCH, ui.WRAP))
+
+            card.addView(
+                watermark,
+                FrameLayout.LayoutParams(ui.dp(26), ui.dp(22), Gravity.BOTTOM or Gravity.END).apply {
+                    rightMargin = ui.dp(12)
+                    bottomMargin = ui.dp(14)
+                }
+            )
+
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                card.background = dashboardCardDrawable(dc, 14, 4)
+                markerTv.setTextColor(dc.accent)
+                lblTv.setTextColor(dc.textDim)
+                valueTv.setTextColor(dc.text)
+                subTv.setTextColor(dc.textDim)
+                when (watermark) {
+                    is MiniBarIconView -> watermark.iconColor = dc.mutedIcon
+                    is MiniGalleryIconView -> watermark.iconColor = dc.mutedIcon
+                }
+            }
+            return Triple(card, valueTv, subTv)
         }
 
-        val gettingStartedHeading = TextView(this).apply {
-            text = "GETTING STARTED"
-            textSize = 12.5f
+        val todayCard = makeStatCard("01", "TODAY", MiniBarIconView(this, initDc.mutedIcon)) {
+            selectTab(AppTab.WRAPPED)
+        }
+        todayCountTv = todayCard.second
+        todaySubTv = todayCard.third
+        bentoRow.addView(
+            todayCard.first,
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { rightMargin = ui.dp(6) }
+        )
+
+        val vaultCard = makeStatCard("02", "VAULT", MiniGalleryIconView(this, initDc.mutedIcon)) {
+            selectTab(AppTab.VAULT)
+        }
+        vaultCountTv = vaultCard.second
+        vaultSubTv = vaultCard.third
+        bentoRow.addView(
+            vaultCard.first,
+            LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(6) }
+        )
+        root.addView(bentoRow, ui.mw(0, 16))
+
+        // 5. Recent Spins Horizontal Album Cover Strip (Real Vault Covers)
+        val recentHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(10))
+        }
+        val recentHeading = TextView(this).apply {
+            text = "RECENT SPINS"
+            textSize = 11.5f
             typeface = pixelTypeface()
             includeFontPadding = false
         }
-        head.addView(gettingStartedHeading, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
-
-        setupCount = TextView(this).apply {
-            textSize = 10.5f
+        recentHead.addView(recentHeading, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        val viewVaultLink = TextView(this).apply {
+            text = "OPEN VAULT ›"
+            textSize = 9.5f
             typeface = ui.font(true)
+            letterSpacing = 0.04f
             includeFontPadding = false
-            letterSpacing = 0.03f
+            isClickable = true
+            isFocusable = true
+            setPadding(ui.dp(8), ui.dp(4), ui.dp(2), ui.dp(4))
+            setOnClickListener { selectTab(AppTab.VAULT) }
         }
-        head.addView(setupCount)
-        root.addView(head, ui.mw())
+        recentHead.addView(viewVaultLink)
+        root.addView(recentHead, ui.mw())
 
-        val setupIntro = TextView(this).apply {
-            text = "Four quick steps. Complete them once, then Coverwall is ready to run in the background."
+        val recentScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
+        recentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, ui.dp(4), ui.dp(2))
+        }
+        recentScroll.addView(recentRow)
+        root.addView(recentScroll, ui.mw(0, 4))
+
+        recentEmptyTv = TextView(this).apply {
+            text = "Play songs to fill your recent album cover gallery."
             textSize = 11.5f
             typeface = ui.font(false)
-            setLineSpacing(0f, 1.18f)
-            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(12))
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(18))
         }
-        root.addView(setupIntro)
+        root.addView(recentEmptyTv, ui.mw(0, 12))
 
-        val progressTrack = FrameLayout(this)
-        val progressFill = View(this)
-        progressTrack.addView(progressFill, FrameLayout.LayoutParams(0, ui.dp(6)))
-        fun updateSetupProgress() {
-            if (progressTrack.width <= 0) {
-                progressTrack.post { updateSetupProgress() }
-                return
-            }
-            val ready = tiles.count { it.isDone }
-            progressFill.layoutParams = FrameLayout.LayoutParams(
-                progressTrack.width * ready / tiles.size.coerceAtLeast(1),
-                ui.dp(6),
-                Gravity.START
-            )
-        }
         binder.bind { p ->
             val dc = DashboardColors.from(p)
-            gettingStartedHeading.setTextColor(dc.text)
-            val readyNow = tiles.count { it.isDone }
-            val countPrefix = "$readyNow / ${tiles.size}"
-            val countFull = "$countPrefix READY"
-            setupCount.text = SpannableString(countFull).apply {
-                setSpan(ForegroundColorSpan(dc.accent), 0, countPrefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(ForegroundColorSpan(dc.text), countPrefix.length, countFull.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            recentHeading.setTextColor(dc.text)
+            viewVaultLink.setTextColor(dc.accent)
+            recentEmptyTv.setTextColor(dc.textDim)
+            recentEmptyTv.background = dashboardCardDrawable(dc, 12, 4)
+            for (i in 0 until recentRow.childCount) {
+                val slot = recentRow.getChildAt(i) as? LinearLayout ?: continue
+                (slot.getChildAt(0) as? HomeCoverTileView)?.applyPalette(dc)
+                (slot.getChildAt(1) as? TextView)?.setTextColor(dc.text)
             }
-            setupIntro.setTextColor(dc.textDim)
-            progressTrack.background = ui.rounded(dc.trackBg, 6)
-            progressFill.background = ui.rounded(dc.accent, 6)
-            updateSetupProgress()
         }
-        root.addView(progressTrack, ui.mw(0, 14))
 
-        val row1 = LinearLayout(this)
-        row1.orientation = LinearLayout.VERTICAL
+        // 6. Smart Collapsible Getting Started Section (auto-collapses into a sleek pill once 4/4 READY!)
+        val setupSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, ui.dp(12), 0, 0)
+        }
+        val setupBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(16))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                setupUserToggled = true
+                setupExpanded = !setupExpanded
+                android.transition.TransitionManager.beginDelayedTransition(setupSection)
+                updateSetupDrawerUi()
+            }
+        }
+        ui.pressFeedback(setupBar, pressDepthDp = 2)
 
+        val barIconWrap = FrameLayout(this)
+        setupBarIconTv = TextView(this).apply {
+            text = "✓"
+            textSize = 14f
+            typeface = ui.font(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+        barIconWrap.addView(setupBarIconTv, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH, Gravity.CENTER))
+        setupBar.addView(
+            barIconWrap,
+            LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(12) }
+        )
+
+        val barCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        setupBarLabelTv = TextView(this).apply {
+            text = "SYSTEM READY"
+            textSize = 10.5f
+            typeface = pixelTypeface()
+            includeFontPadding = false
+        }
+        setupBarSubTv = TextView(this).apply {
+            text = "4 of 4 checks complete"
+            textSize = 10.5f
+            typeface = ui.font(false)
+            includeFontPadding = false
+            setPadding(0, ui.dp(3), 0, 0)
+        }
+        barCopy.addView(setupBarLabelTv)
+        barCopy.addView(setupBarSubTv)
+        setupBar.addView(barCopy, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+        val pipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, ui.dp(8), 0)
+        }
+        setupPips = List(4) { idx ->
+            View(this).also { pip ->
+                pipRow.addView(
+                    pip,
+                    LinearLayout.LayoutParams(ui.dp(7), ui.dp(7)).apply {
+                        if (idx < 3) rightMargin = ui.dp(4)
+                    }
+                )
+            }
+        }
+        setupBar.addView(pipRow)
+
+        setupToggleTv = TextView(this).apply {
+            text = "▾"
+            textSize = 14f
+            typeface = ui.font(true)
+            includeFontPadding = false
+        }
+        setupBar.addView(setupToggleTv)
+        setupSection.addView(setupBar, ui.mw(0, 10))
+
+        // Hidden-by-default count TextView retained for clean compatibility
+        setupCount = TextView(this).apply {
+            textSize = 10f
+            typeface = ui.font(true)
+            includeFontPadding = false
+            visibility = View.GONE
+        }
+
+        setupDrawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        setupProgressTrack = FrameLayout(this)
+        setupProgressFill = View(this)
+        setupProgressTrack.addView(setupProgressFill, FrameLayout.LayoutParams(0, ui.dp(6)))
+        setupDrawer.addView(setupProgressTrack, ui.mw(0, 12))
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         row1.addView(
             setupCard(
                 "🔔",
@@ -1337,13 +1659,10 @@ class MainActivity : Activity() {
                 "Allow Coverwall to detect what's playing",
                 { notifOn() }
             ) {
-                startActivity(
-                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                )
+                startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
             },
             gridLp()
         )
-
         row1.addView(
             setupCard(
                 "🔋",
@@ -1363,12 +1682,9 @@ class MainActivity : Activity() {
             },
             gridLp()
         )
+        setupDrawer.addView(row1, ui.mw())
 
-        root.addView(row1, ui.mw())
-
-        val row2 = LinearLayout(this)
-        row2.orientation = LinearLayout.VERTICAL
-
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         row2.addView(
             setupCard(
                 "🖼️",
@@ -1380,72 +1696,78 @@ class MainActivity : Activity() {
             },
             gridLp()
         )
-
         row2.addView(
             setupCard(
                 "✨",
                 "Live wallpaper",
                 "Set Coverwall on your Home and Lock screens",
-                {
-                    WallpaperManager.getInstance(this)
-                        .wallpaperInfo?.packageName == packageName
-                }
+                { isLiveWallpaperOn() }
             ) {
-                try {
-                    startActivity(
-                        Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                            .putExtra(
-                                WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                                ComponentName(
-                                    this,
-                                    ArtWallpaperService::class.java
-                                )
-                            )
-                    )
-                } catch (e: Exception) {
-                    startActivity(
-                        Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
-                    )
-                }
+                openLiveWallpaperPicker()
             },
             gridLp()
         )
+        setupDrawer.addView(row2, ui.mw())
+        setupSection.addView(setupDrawer, ui.mw())
 
-        root.addView(row2, ui.mw())
+        binder.bind { p ->
+            val dc = DashboardColors.from(p)
+            setupBar.background = dashboardCardDrawable(dc, 14, 4)
+            val allReady = tiles.isNotEmpty() && tiles.all { it.isDone }
+            barIconWrap.background = ui.rounded(if (allReady) dc.greenDone else dc.tipBg, 9)
+            setupBarIconTv.setTextColor(if (allReady) dc.greenInk else dc.accent)
+            setupBarIconTv.text = if (allReady) "✓" else "!"
+            setupBarLabelTv.setTextColor(dc.text)
+            setupBarSubTv.setTextColor(dc.textDim)
+            setupToggleTv.setTextColor(dc.accent)
+            setupProgressTrack.background = ui.rounded(dc.trackBg, 6)
+            setupProgressFill.background = ui.rounded(dc.accent, 6)
+            setupPips.forEachIndexed { i, pip ->
+                val done = tiles.getOrNull(i)?.isDone == true
+                pip.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (done) dc.greenDone else dc.trackBg)
+                    cornerRadius = ui.dp(99).toFloat()
+                    setStroke(ui.dp(1), if (done) mixArgb(dc.greenDone, dc.cardStroke, 0.35f) else dc.iconWellStroke)
+                }
+            }
+            updateSetupProgressBar()
+        }
+        root.addView(setupSection, ui.mw())
 
+        // 7. Compact Live Wallpaper Tip Footer
         val leftSparkle = SparkleGlyphView(this, initDc.accent)
         val rightSparkle = SparkleGlyphView(this, initDc.accent)
         val tipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, ui.dp(12), 0, ui.dp(10))
+            setPadding(0, ui.dp(14), 0, ui.dp(6))
         }
         tipRow.addView(
             leftSparkle,
-            LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { rightMargin = ui.dp(14) }
+            LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)).apply { rightMargin = ui.dp(10) }
         )
         val tipBadge = TextView(this).apply {
             text = "LIVE WALLPAPER TIP"
-            textSize = 9.5f
+            textSize = 9f
             typeface = ui.font(true)
             letterSpacing = 0.08f
             includeFontPadding = false
-            setPadding(ui.dp(16), ui.dp(7), ui.dp(16), ui.dp(7))
+            setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6))
         }
         tipRow.addView(tipBadge)
         tipRow.addView(
             rightSparkle,
-            LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { leftMargin = ui.dp(14) }
+            LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)).apply { leftMargin = ui.dp(10) }
         )
         root.addView(tipRow, ui.mw())
 
         val tip = TextView(this).apply {
-            text = "Choose both Home and Lock screen when Android asks.\nYour default artwork returns when playback stops."
-            textSize = 11f
+            text = "Apply to both Home and Lock screen · default art returns when paused."
+            textSize = 10.5f
             typeface = ui.font(false)
-            setLineSpacing(0f, 1.2f)
+            setLineSpacing(0f, 1.18f)
             gravity = Gravity.CENTER
-            setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(8))
+            setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(6))
         }
         binder.bind { p ->
             val dc = DashboardColors.from(p)
@@ -1753,6 +2075,183 @@ class MainActivity : Activity() {
         return if (dur.isNotEmpty()) "$artist • $dur" else artist
     }
 
+    private fun isLiveWallpaperOn(): Boolean = try {
+        WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun openLiveWallpaperPicker() {
+        try {
+            startActivity(
+                Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                    .putExtra(
+                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        ComponentName(this, ArtWallpaperService::class.java)
+                    )
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+        }
+    }
+
+    private fun loadDefaultFallbackArt(): Bitmap? {
+        val f = File(filesDir, "default.jpg")
+        if (!f.exists()) {
+            defaultArtBmp = null
+            defaultArtModified = -1L
+            return null
+        }
+        val mod = f.lastModified()
+        if (defaultArtBmp == null || defaultArtModified != mod) {
+            defaultArtModified = mod
+            defaultArtBmp = try {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 480) sample *= 2
+                android.graphics.BitmapFactory.decodeFile(
+                    f.absolutePath,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return defaultArtBmp
+    }
+
+    private fun updateSetupProgressBar() {
+        if (!::setupProgressTrack.isInitialized || !::setupProgressFill.isInitialized) return
+        if (setupProgressTrack.width <= 0) {
+            setupProgressTrack.post { updateSetupProgressBar() }
+            return
+        }
+        val ready = tiles.count { it.isDone }
+        setupProgressFill.layoutParams = FrameLayout.LayoutParams(
+            setupProgressTrack.width * ready / tiles.size.coerceAtLeast(1),
+            ui.dp(6),
+            Gravity.START
+        )
+    }
+
+    private fun updateSetupDrawerUi() {
+        if (!::setupDrawer.isInitialized) return
+        val ready = tiles.count { it.isDone }
+        val total = tiles.size
+        val allReady = total > 0 && ready == total
+        setupBarLabelTv.text = if (allReady) "SYSTEM READY" else "FINISH SETUP"
+        setupBarSubTv.text = if (allReady) {
+            "$ready of $total checks complete · tap to view"
+        } else {
+            "$ready of $total checks done · ${total - ready} left"
+        }
+        setupDrawer.visibility = if (setupExpanded) View.VISIBLE else View.GONE
+        setupToggleTv.text = if (setupExpanded) "▴" else "▾"
+        if (setupExpanded) updateSetupProgressBar()
+    }
+
+    private fun refreshHomeStats() {
+        val ctx = applicationContext
+        homeDataExec.execute {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val startOfDay = cal.timeInMillis
+            var todayPlays = 0
+            var todayMs = 0L
+            try {
+                val db = ListeningDatabase(ctx).readableDatabase
+                db.rawQuery(
+                    "SELECT COUNT(*), COALESCE(SUM(duration_ms), 0) FROM sessions WHERE started_at >= ?",
+                    arrayOf(startOfDay.toString())
+                ).use { c ->
+                    if (c.moveToFirst()) {
+                        todayPlays = c.getInt(0)
+                        todayMs = c.getLong(1)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            val vaultItems = try {
+                WallpaperVault.list(ctx)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val recent = vaultItems.take(8)
+            val thumbs = ArrayList<Pair<VaultItem, Bitmap?>>(recent.size)
+            val thumbPx = ui.dp(144).coerceAtLeast(120)
+            for (item in recent) {
+                thumbs.add(item to WallpaperVault.loadThumbnail(item, thumbPx))
+            }
+            val autoSave = WallpaperVault.autoSaveEnabled(ctx)
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !::todayCountTv.isInitialized) return@runOnUiThread
+                todayCountTv.text = todayPlays.toString()
+                val mins = (todayMs / 60_000L).toInt()
+                todaySubTv.text = when {
+                    todayPlays == 0 -> "No plays yet today"
+                    mins >= 60 -> "${mins / 60}h ${mins % 60}m listened"
+                    mins > 0 -> "$mins min listened"
+                    else -> if (todayPlays == 1) "1 track spun" else "$todayPlays tracks spun"
+                }
+
+                vaultCountTv.text = vaultItems.size.toString()
+                vaultSubTv.text = when {
+                    vaultItems.isEmpty() -> "No saved covers yet"
+                    autoSave -> "Auto-save active"
+                    else -> "Saved album covers"
+                }
+
+                recentRow.removeAllViews()
+                if (thumbs.isEmpty()) {
+                    recentEmptyTv.visibility = View.VISIBLE
+                } else {
+                    recentEmptyTv.visibility = View.GONE
+                    val dc = DashboardColors.from(ThemeManager.shown)
+                    thumbs.forEachIndexed { idx, (item, bmp) ->
+                        val slot = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_HORIZONTAL
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { selectTab(AppTab.VAULT) }
+                        }
+                        ui.pressFeedback(slot, pressDepthDp = 2)
+                        val tile = HomeCoverTileView(this).apply {
+                            applyPalette(dc)
+                            setBitmap(bmp)
+                        }
+                        slot.addView(tile, LinearLayout.LayoutParams(ui.dp(72), ui.dp(72)))
+                        val name = TextView(this).apply {
+                            text = item.title.ifBlank { item.album.ifBlank { "Cover" } }
+                            textSize = 9.5f
+                            typeface = ui.font(true)
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTextColor(dc.text)
+                            setPadding(ui.dp(2), ui.dp(5), ui.dp(2), 0)
+                        }
+                        slot.addView(name, LinearLayout.LayoutParams(ui.dp(72), ui.WRAP))
+                        recentRow.addView(
+                            slot,
+                            LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
+                                if (idx < thumbs.size - 1) rightMargin = ui.dp(10)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun updateNowPlaying() {
         val n = ArtState.now
         val a = n.art
@@ -1766,25 +2265,24 @@ class MainActivity : Activity() {
 
         hasNowPlaying = a != null && n.title.isNotBlank()
         heroArt.setArtwork(if (hasNowPlaying) a else null)
-        visualizer.setPlaying(hasNowPlaying)
+        heroEq.setPlaying(hasNowPlaying)
+        val previewBmp = if (hasNowPlaying) a else loadDefaultFallbackArt()
+        val typoOn = TypoSettings.load(this).enabled
+        heroPreview.updateState(
+            bitmap = previewBmp,
+            title = if (hasNowPlaying) n.title else "",
+            artist = if (hasNowPlaying) n.artist else "",
+            showTypography = typoOn,
+            liveTrack = hasNowPlaying,
+            wallpaperActive = isLiveWallpaperOn()
+        )
+        npEyebrow.text = if (hasNowPlaying) "NOW PLAYING" else "STANDBY"
 
         if (trackChanged) {
-            cover.animate().cancel()
-            cover.animate().alpha(0f).scaleX(0.90f).scaleY(0.90f)
-                .setDuration(110L)
-                .withEndAction {
-                    if (hasNowPlaying) cover.setImageBitmap(a)
-                    else cover.setImageDrawable(null)
-                    cover.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(280L)
-                        .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
-                        .start()
-                }.start()
-
             listOf(npTitle, npArtist).forEach { label ->
                 label.animate().cancel()
-                label.animate().alpha(0f).translationY(ui.dp(6).toFloat())
-                    .setDuration(95L)
+                label.animate().alpha(0f).translationY(ui.dp(5).toFloat())
+                    .setDuration(90L)
                     .withEndAction {
                         if (label === npTitle) {
                             label.text = if (hasNowPlaying) n.title else "Nothing playing"
@@ -1793,13 +2291,12 @@ class MainActivity : Activity() {
                             else "Play a song on Spotify"
                         }
                         label.animate().alpha(1f).translationY(0f)
-                            .setDuration(240L)
+                            .setDuration(220L)
                             .setInterpolator(ui.easeOut())
                             .start()
                     }.start()
             }
         } else if (!hasNowPlaying) {
-            cover.setImageDrawable(null)
             npTitle.text = "Nothing playing"
             npArtist.text = "Play a song on Spotify"
         }
@@ -1815,6 +2312,11 @@ class MainActivity : Activity() {
             t.chip.text = if (t.isDone) "DONE ✓" else "SET UP"
             if (t.isDone) ready++
         }
+
+        if (!setupUserToggled) {
+            setupExpanded = ready < tiles.size
+        }
+        updateSetupDrawerUi()
 
         if (screen == null) applyHomeBars()
 
@@ -1836,6 +2338,7 @@ class MainActivity : Activity() {
             )
         }
         setupCount.text = countSpan
+        refreshHomeStats()
         homeView?.post { binder.reapply() }
 
         binder.reapply()
@@ -1868,7 +2371,7 @@ class MainActivity : Activity() {
                         .outputStream()
                         .use { input.copyTo(it) }
                 }
-
+                defaultArtModified = -1L
                 ArtState.refresh()
                 Toast.makeText(
                     this,
@@ -1882,6 +2385,7 @@ class MainActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+            updateNowPlaying()
             refresh()
         }
     }
@@ -1904,9 +2408,14 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        if (::visualizer.isInitialized) visualizer.setPlaying(false)
+        if (::heroEq.isInitialized) heroEq.setPlaying(false)
         binder.detach()
         screen?.detach()
         ArtState.listeners.remove(artListener)
     }
-} 
+
+    override fun onDestroy() {
+        homeDataExec.shutdownNow()
+        super.onDestroy()
+    }
+}
