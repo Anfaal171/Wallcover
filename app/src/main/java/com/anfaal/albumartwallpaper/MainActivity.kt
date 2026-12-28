@@ -406,6 +406,7 @@ internal data class DashboardColors(
     val trackBg: Int,
     val cloud: Int,
     val tipBg: Int,
+    val navBarBg: Int,
     val dark: Boolean
 ) {
     companion object {
@@ -448,6 +449,11 @@ internal data class DashboardColors(
                     0xB8F8FCFF.toInt()
                 }
             }
+            val navBarBg = if (p.dark) {
+                mixArgb(p.bgBottom, cardFill, 0.68f)
+            } else {
+                mixArgb(p.bgBottom, 0xFFFFFFFF.toInt(), 0.65f)
+            }
             return DashboardColors(
                 bgTop = p.bgTop,
                 bgMid = mid,
@@ -469,6 +475,7 @@ internal data class DashboardColors(
                 trackBg = mixArgb(cardFill, p.text, if (p.dark) 0.14f else 0.12f),
                 cloud = cloud,
                 tipBg = mixArgb(cardFill, p.accent, if (p.dark) 0.14f else 0.10f),
+                navBarBg = navBarBg,
                 dark = p.dark
             )
         }
@@ -510,7 +517,7 @@ internal fun makeDashboardWellDrawable(
 
 internal fun applyDashboardSystemBars(act: android.app.Activity, dc: DashboardColors) {
     act.window.statusBarColor = dc.bgTop
-    act.window.navigationBarColor = dc.bgBottom
+    act.window.navigationBarColor = dc.navBarBg
     val light = !dc.dark
     @Suppress("DEPRECATION")
     act.window.decorView.systemUiVisibility = if (light) {
@@ -583,7 +590,7 @@ private class MiniGalleryIconView(context: Context, initialColor: Int) : View(co
     }
 }
 
-private class PaletteIconView(context: Context, initialColor: Int, initialHole: Int) : View(context) {
+internal class PaletteIconView(context: Context, initialColor: Int, initialHole: Int) : View(context) {
     var iconColor: Int = initialColor
         set(value) {
             if (field != value) {
@@ -743,9 +750,6 @@ class MainActivity : Activity() {
     private lateinit var blurTarget: BlurTarget
     private lateinit var heroArt: HeroArtView
     private lateinit var visualizer: AudioVisualizerView
-    private lateinit var typoSub: TextView
-    private lateinit var themeSub: TextView
-    private lateinit var lockScreenSub: TextView
     private lateinit var setupCount: TextView
     private lateinit var cover: ImageView
     private lateinit var npEyebrow: TextView
@@ -756,6 +760,9 @@ class MainActivity : Activity() {
 
     private val tiles = mutableListOf<Tile>()
     private var contentHost: FrameLayout? = null
+    private var bottomTabBar: BottomTabBarView? = null
+    private var currentTab: AppTab = AppTab.HOME
+    private var inNestedPersonalise = false
     private var homeView: View? = null
     private var screen: SubScreen? = null
     private var transitionToken = 0
@@ -1254,91 +1261,12 @@ class MainActivity : Activity() {
 
         root.addView(np, ui.mw(0, 4))
 
-        val libraryHeading = TextView(this).apply {
-            text = "YOUR LIBRARY"
-            textSize = 13f
-            typeface = pixelTypeface()
-            includeFontPadding = false
-            setPadding(ui.dp(2), ui.dp(10), 0, ui.dp(12))
-        }
-        root.addView(libraryHeading, ui.mw())
-        val libraryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val initDc = DashboardColors.from(ThemeManager.shown)
-        libraryRow.addView(
-            featureCard(
-                "MUSIC WRAPPED",
-                "Your listening, artists\nand trends",
-                "01",
-                MiniBarIconView(this, initDc.mutedIcon)
-            ) {
-                openScreen(MusicWrappedScreen(this) { showHome() })
-            },
-            LinearLayout.LayoutParams(0, ui.dp(128), 1f).apply { rightMargin = ui.dp(6) }
-        )
-        libraryRow.addView(
-            featureCard(
-                "WALLPAPER VAULT",
-                "Your saved album\nartwork",
-                "02",
-                MiniGalleryIconView(this, initDc.mutedIcon)
-            ) {
-                openScreen(WallpaperVaultScreen(this) { showHome() })
-            },
-            LinearLayout.LayoutParams(0, ui.dp(128), 1f).apply { leftMargin = ui.dp(6) }
-        )
-        root.addView(libraryRow, ui.mw(0, 10))
-
-        val journeyIcon = JourneyIconView(this, JourneyIconKind.GLOBE, JourneyPalette.from(ThemeManager.shown))
-        val journeyCard = navCard("MUSIC JOURNEY MAP", journeyIcon) {
-            openScreen(MusicJourneyScreen(this) { showHome() })
-        }
-        journeyCard.second.text = "World map, Music DNA, languages & timeline"
-        binder.bind { p ->
-            journeyIcon.palette = JourneyPalette.from(p)
-            journeyIcon.strokeTint = DashboardColors.from(p).accent
-        }
-        root.addView(journeyCard.first, ui.mw(0, 6))
-
-        val settingsHeading = TextView(this).apply {
-            text = "PERSONALISE"
-            textSize = 13f
-            typeface = pixelTypeface()
-            includeFontPadding = false
-            setPadding(ui.dp(2), ui.dp(18), 0, ui.dp(12))
-        }
-        root.addView(settingsHeading, ui.mw())
-
-        val aaGlyph = TextView(this).apply {
-            text = "Aa"
-            textSize = 16f
-            typeface = ui.font(true)
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-        }
-        val typo = navCard("NOW PLAYING TYPE", aaGlyph) {
-            openScreen(TypographyScreen(this) { showHome() })
-        }
-        typoSub = typo.second
-        root.addView(typo.first, ui.mw(0, 10))
-
-        val theme = navCard("COLOUR & THEME", PaletteIconView(this, initDc.accent, initDc.iconWellFill)) {
-            openScreen(ThemeScreen(this) { showHome() })
-        }
-        themeSub = theme.second
-        root.addView(theme.first, ui.mw(0, 10))
-
-        val lockGlyph = LockScreenIconView(this, 0)
-        val lockCard = navCard("SMART LOCK SCREEN", lockGlyph) {
-            openScreen(LockScreenScreen(this) { showHome() })
-        }
-        binder.bind { p -> lockGlyph.iconColor = DashboardColors.from(p).accent }
-        lockScreenSub = lockCard.second
-        root.addView(lockCard.first, ui.mw(0, 6))
 
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(2), ui.dp(18), ui.dp(2), ui.dp(8))
+            setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
         }
 
         val gettingStartedHeading = TextView(this).apply {
@@ -1384,8 +1312,6 @@ class MainActivity : Activity() {
         }
         binder.bind { p ->
             val dc = DashboardColors.from(p)
-            libraryHeading.setTextColor(dc.text)
-            settingsHeading.setTextColor(dc.text)
             gettingStartedHeading.setTextColor(dc.text)
             val readyNow = tiles.count { it.isDone }
             val countPrefix = "$readyNow / ${tiles.size}"
@@ -1567,7 +1493,30 @@ class MainActivity : Activity() {
             )
         }
         contentHost = host
-        setContentView(host)
+
+        val tabBar = BottomTabBarView(this) { tab -> selectTab(tab) }
+        bottomTabBar = tabBar
+        binder.bind { p -> tabBar.applyPalette(p) }
+
+        val appRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                host,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
+            )
+            addView(
+                tabBar,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        setContentView(appRoot)
         ui.staggerEnter(frame, baseDelayMs = 0L, distanceDp = 16)
     }
 
@@ -1580,7 +1529,57 @@ class MainActivity : Activity() {
         view.alpha = 1f
     }
 
-    private fun openScreen(s: SubScreen) {
+    private fun createPersonaliseScreen(): PersonaliseScreen = PersonaliseScreen(
+        act = this,
+        onOpenType = {
+            openNestedPersonalise(TypographyScreen(this) { returnToPersonalise() })
+        },
+        onOpenTheme = {
+            openNestedPersonalise(ThemeScreen(this) { returnToPersonalise() })
+        },
+        onOpenLock = {
+            openNestedPersonalise(LockScreenScreen(this) { returnToPersonalise() })
+        },
+        onClose = { selectTab(AppTab.HOME) }
+    )
+
+    private fun selectTab(tab: AppTab) {
+        if (tab == currentTab) {
+            // Tapping Personalise while inside one of its sub-pages returns to the Personalise hub.
+            if (tab == AppTab.PERSONALISE && inNestedPersonalise) {
+                returnToPersonalise()
+            }
+            return
+        }
+        val forward = tab.ordinal > currentTab.ordinal
+        currentTab = tab
+        inNestedPersonalise = false
+        bottomTabBar?.setSelectedTab(tab, animate = true)
+
+        when (tab) {
+            AppTab.HOME -> showHome(slideFromRight = false)
+            AppTab.WRAPPED -> openScreen(MusicWrappedScreen(this) { selectTab(AppTab.HOME) }, forward = forward)
+            AppTab.VAULT -> openScreen(WallpaperVaultScreen(this) { selectTab(AppTab.HOME) }, forward = forward)
+            AppTab.JOURNEY -> openScreen(MusicJourneyScreen(this) { selectTab(AppTab.HOME) }, forward = forward)
+            AppTab.PERSONALISE -> openScreen(createPersonaliseScreen(), forward = forward)
+        }
+    }
+
+    private fun openNestedPersonalise(s: SubScreen) {
+        currentTab = AppTab.PERSONALISE
+        inNestedPersonalise = true
+        bottomTabBar?.setSelectedTab(AppTab.PERSONALISE, animate = false)
+        openScreen(s, forward = true)
+    }
+
+    private fun returnToPersonalise() {
+        currentTab = AppTab.PERSONALISE
+        inNestedPersonalise = false
+        bottomTabBar?.setSelectedTab(AppTab.PERSONALISE, animate = false)
+        openScreen(createPersonaliseScreen(), forward = false)
+    }
+
+    private fun openScreen(s: SubScreen, forward: Boolean = true) {
         val host = contentHost ?: run {
             screen?.stop()
             screen = s
@@ -1618,12 +1617,13 @@ class MainActivity : Activity() {
         val width = host.width.takeIf { it > 0 }?.toFloat()
             ?: resources.displayMetrics.widthPixels.toFloat()
         val ease = ui.easeOut()
+        val dir = if (forward) 1f else -1f
 
         // Move the entire page cleanly as one unit so the header never lags behind.
-        page.translationX = width
+        page.translationX = width * dir
         page.animate()
             .translationX(0f)
-            .setDuration(280L)
+            .setDuration(260L)
             .setInterpolator(ease)
             .withEndAction {
                 if (token != transitionToken) return@withEndAction
@@ -1638,17 +1638,20 @@ class MainActivity : Activity() {
         if (outgoing != null) {
             outgoing.animate().cancel()
             outgoing.animate()
-                .translationX(-width * 0.24f)
+                .translationX(-width * 0.24f * dir)
                 .alpha(0.82f)
-                .setDuration(280L)
+                .setDuration(260L)
                 .setInterpolator(ease)
                 .start()
         }
     }
 
-    private fun showHome() {
+    private fun showHome(slideFromRight: Boolean = false) {
         val home = homeView
         val host = contentHost
+        currentTab = AppTab.HOME
+        inNestedPersonalise = false
+        bottomTabBar?.setSelectedTab(AppTab.HOME, animate = false)
         if (home == null || host == null) {
             screen?.stop()
             screen = null
@@ -1694,9 +1697,10 @@ class MainActivity : Activity() {
         val width = host.width.takeIf { it > 0 }?.toFloat()
             ?: resources.displayMetrics.widthPixels.toFloat()
         val ease = ui.easeOut()
+        val dir = if (slideFromRight) 1f else -1f
 
         home.animate().cancel()
-        home.translationX = -width * 0.24f
+        home.translationX = width * 0.24f * dir
         home.scaleX = 1f
         home.scaleY = 1f
         home.alpha = 0.82f
@@ -1710,7 +1714,7 @@ class MainActivity : Activity() {
         if (outgoing != null) {
             outgoing.animate().cancel()
             outgoing.animate()
-                .translationX(width)
+                .translationX(-width * dir)
                 .setDuration(260L)
                 .setInterpolator(ease)
                 .withEndAction {
@@ -1728,7 +1732,11 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (screen != null) showHome() else super.onBackPressed()
+        when {
+            inNestedPersonalise -> returnToPersonalise()
+            currentTab != AppTab.HOME -> selectTab(AppTab.HOME)
+            else -> super.onBackPressed()
+        }
     }
 
     private fun formatTrackDuration(ms: Long): String {
@@ -1829,22 +1837,6 @@ class MainActivity : Activity() {
         }
         setupCount.text = countSpan
         homeView?.post { binder.reapply() }
-
-        val c = TypoSettings.load(this)
-        typoSub.text =
-            if (c.enabled) "On · title and artist on your wallpaper"
-            else "Off"
-
-        val tc = ThemeSettings.load(this)
-        themeSub.text =
-            if (!tc.dynamic) "Off · original theme"
-            else if (tc.locked) "Locked"
-            else "On · follows the album art"
-
-        val lc = LockScreenSettings.load(this)
-        lockScreenSub.text =
-            if (!lc.enabled) "Off"
-            else "On · ${LockScreenSettings.styleLabel(lc.style)} style" + if (lc.showLyrics) " + lyrics" else ""
 
         binder.reapply()
     }
