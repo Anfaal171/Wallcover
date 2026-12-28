@@ -331,54 +331,45 @@ class HeroArtView(context: Context) : View(context) {
             val oldArt = prevArt
             if (oldArt != null && fade < 1f) {
                 val outFactor = 1f - fade
-                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (55 * outFactor).toInt())
+                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (45 * outFactor).toInt())
                 drawCoverBitmap(canvas, oldArt, w, h, 0.5f, (255 * outFactor).toInt())
             }
 
             val curBlur = blurredArt
             val curArt = currentArt
             if (curArt != null) {
-                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (55 * fade).toInt())
+                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (45 * fade).toInt())
                 drawCoverBitmap(canvas, curArt, w, h, 0.5f, (255 * fade).toInt())
             }
 
-            // Subtle accent rim glow tying hero edges into the extracted palette without washing faces.
-            glowPaint.shader = android.graphics.RadialGradient(
-                w * 0.88f, h * 0.22f, w * 0.62f,
-                intArrayOf((accent and 0x00FFFFFF) or 0x26000000, 0x00000000),
-                floatArrayOf(0f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, w, h, glowPaint)
-
-            // Focused top fade stops just below the headline so the album art opens up cleanly underneath.
+            // Soft top fade keeps the brand mark and pixel headline crisp over busy dark covers.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.28f,
-                intArrayOf(0x00FFFFFF, 0x33FFFFFF, 0xD8FFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                floatArrayOf(0f, 0.36f, 0.78f, 1f),
+                0f, 0f, 0f, h * 0.27f,
+                intArrayOf(0x00FFFFFF, 0x0AFFFFFF, 0x88FFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                floatArrayOf(0f, 0.42f, 0.80f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.29f, maskPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.28f, maskPaint)
 
-            // Smooth bottom fade melting directly into the theme background below the studio card.
+            // Smooth bottom fade melting cleanly behind the open Song Name & Artist overlay into the cards below.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, h * 0.70f, 0f, h,
-                intArrayOf(0xFFFFFFFF.toInt(), 0xB8FFFFFF.toInt(), 0x38FFFFFF, 0x00FFFFFF),
-                floatArrayOf(0f, 0.45f, 0.80f, 1f),
+                0f, h * 0.66f, 0f, h,
+                intArrayOf(0xFFFFFFFF.toInt(), 0xBBFFFFFF.toInt(), 0x33FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.46f, 0.82f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, h * 0.70f, w, h, maskPaint)
+            canvas.drawRect(0f, h * 0.66f, w, h, maskPaint)
 
             canvas.restoreToCount(save)
 
-            // Crisp top scrim keeps logo & headline legible without dimming the artwork below.
+            // Gentle theme-tinted top scrim guarantees crisp headline contrast without muting the middle art.
             glowPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.26f,
-                intArrayOf((scrimColor and 0x00FFFFFF) or 0xB8000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x44000000, 0x00000000),
-                floatArrayOf(0f, 0.56f, 1f),
+                0f, 0f, 0f, h * 0.28f,
+                intArrayOf((scrimColor and 0x00FFFFFF) or 0xE6000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x88000000.toInt(), 0x00000000),
+                floatArrayOf(0f, 0.60f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.26f, glowPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.28f, glowPaint)
         }
 
         drawSkyClouds(canvas, w, h)
@@ -749,9 +740,7 @@ class MainActivity : Activity() {
 
     private lateinit var blurTarget: BlurTarget
     private lateinit var heroArt: HeroArtView
-    private lateinit var heroPreview: LiveWallPhonePreviewView
     private lateinit var heroEq: StudioEqualizerView
-    private lateinit var heroActionBtn: TextView
     private lateinit var headerStatusDot: PulsingDotView
     private lateinit var headerStatusText: TextView
     private lateinit var npDot: PulsingDotView
@@ -777,8 +766,6 @@ class MainActivity : Activity() {
     private var setupUserToggled = false
     private var hasNowPlaying = false
     private var lastRenderedTrack = ""
-    private var defaultArtBmp: Bitmap? = null
-    private var defaultArtModified = -1L
     private val homeDataExec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private val tiles = mutableListOf<Tile>()
@@ -1147,7 +1134,7 @@ class MainActivity : Activity() {
             heroArt,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                ui.dp(420),
+                ui.dp(440),
                 Gravity.TOP
             )
         )
@@ -1257,37 +1244,31 @@ class MainActivity : Activity() {
         }
         root.addView(heading, ui.mw(2, 6))
 
-        // Open unobstructed hero window so the album artwork shines in full crisp focus.
-        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(116)))
-
-        // 3. Centerpiece Hero Studio Card: Miniature Live Wallpaper Phone Preview + Now Playing Controls
-        val stageCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(16))
-        }
-        heroPreview = LiveWallPhonePreviewView(this).apply {
+        // 3. Open borderless hero showcase (same footprint as the old card, zero blocking box).
+        // Leaves the full album art unobstructed above while anchoring large song title + artist at the bottom edge.
+        val heroShowcase = FrameLayout(this).apply {
             isClickable = true
             isFocusable = true
-            setOnClickListener { selectTab(AppTab.PERSONALISE) }
-        }
-        stageCard.addView(
-            heroPreview,
-            LinearLayout.LayoutParams(ui.dp(106), ui.dp(182)).apply {
-                rightMargin = ui.dp(14)
+            setOnClickListener {
+                if (!isLiveWallpaperOn()) openLiveWallpaperPicker()
+                else selectTab(AppTab.PERSONALISE)
             }
-        )
+        }
 
-        val stageCol = LinearLayout(this).apply {
+        val trackOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(ui.dp(2), ui.dp(16), ui.dp(2), ui.dp(8))
+        }
+
+        val trackCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ui.dp(174), 1f)
-            gravity = Gravity.CENTER_VERTICAL
         }
 
         val npChip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(8), ui.dp(4), ui.dp(9), ui.dp(4))
+            setPadding(ui.dp(8), ui.dp(3), ui.dp(9), ui.dp(3))
         }
         npDot = PulsingDotView(this)
         npChip.addView(
@@ -1298,100 +1279,74 @@ class MainActivity : Activity() {
             text = "NOW PLAYING"
             textSize = 8.5f
             typeface = ui.font(true)
-            letterSpacing = 0.07f
+            letterSpacing = 0.08f
             includeFontPadding = false
         }
         npChip.addView(npEyebrow)
-        stageCol.addView(
+        trackCol.addView(
             npChip,
-            LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply { bottomMargin = ui.dp(8) }
+            LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply { bottomMargin = ui.dp(6) }
         )
 
         npTitle = TextView(this).apply {
             text = "Nothing playing"
-            textSize = 18.5f
+            textSize = 27f
             typeface = ui.font(true)
             includeFontPadding = false
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.06f)
+            setLineSpacing(0f, 1.03f)
         }
-        stageCol.addView(npTitle, ui.mw(0, 3))
+        trackCol.addView(npTitle, ui.mw(0, 3))
 
         npArtist = TextView(this).apply {
             text = "Play a song on Spotify"
-            textSize = 11.5f
+            textSize = 13.5f
             typeface = ui.font(false)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        stageCol.addView(npArtist, ui.mw(0, 12))
+        trackCol.addView(npArtist, ui.mw())
+
+        trackOverlay.addView(trackCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
         heroEq = StudioEqualizerView(this)
-        stageCol.addView(
+        trackOverlay.addView(
             heroEq,
-            LinearLayout.LayoutParams(ui.MATCH, ui.dp(30)).apply { bottomMargin = ui.dp(12) }
+            LinearLayout.LayoutParams(ui.dp(84), ui.dp(32)).apply {
+                leftMargin = ui.dp(10)
+                bottomMargin = ui.dp(4)
+            }
         )
 
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        heroActionBtn = TextView(this).apply {
-            text = "STYLE WALL ›"
-            textSize = 9.5f
-            typeface = ui.font(true)
-            letterSpacing = 0.04f
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(9))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                if (!isLiveWallpaperOn()) openLiveWallpaperPicker()
-                else selectTab(AppTab.PERSONALISE)
-            }
-        }
-        ui.pressFeedback(heroActionBtn, pressDepthDp = 2)
-        actionRow.addView(heroActionBtn)
-        stageCol.addView(actionRow, ui.mw())
+        heroShowcase.addView(
+            trackOverlay,
+            FrameLayout.LayoutParams(ui.MATCH, ui.WRAP, Gravity.BOTTOM)
+        )
 
-        stageCard.addView(stageCol)
         binder.bind { p ->
             val dc = DashboardColors.from(p)
-            stageCard.background = makeDashboardCardDrawable(dc, ui::dp, resources.displayMetrics.density, 18, 5)
-            heroPreview.applyPalette(dc)
             npChip.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(mixArgb(dc.cardFill, dc.accent, if (dc.dark) 0.22f else 0.14f))
+                val base = mixArgb(dc.cardFill, dc.bgTop, 0.24f)
+                setColor((base and 0x00FFFFFF) or 0xD8000000.toInt())
                 cornerRadius = ui.dp(999).toFloat()
+                setStroke(ui.dp(1), (dc.cardStroke and 0x00FFFFFF) or 0x66000000)
             }
             npDot.dotColor = if (hasNowPlaying) dc.accent else dc.textDim
             npDot.active = hasNowPlaying
             npEyebrow.setTextColor(if (hasNowPlaying) dc.accent else dc.textDim)
+            val shadowTint = if (dc.dark) 0x99000000.toInt() else ((dc.bgTop and 0x00FFFFFF) or 0xCC000000.toInt())
             npTitle.setTextColor(dc.text)
+            npTitle.setShadowLayer(ui.dp(4).toFloat(), 0f, ui.dp(1).toFloat(), shadowTint)
             npArtist.setTextColor(dc.textDim)
+            npArtist.setShadowLayer(ui.dp(3).toFloat(), 0f, ui.dp(1).toFloat(), shadowTint)
             heroEq.accent = dc.accent
-            heroEq.inactiveColor = mixArgb(dc.cardFill, dc.textDim, 0.35f)
-            val liveOn = isLiveWallpaperOn()
-            heroActionBtn.text = if (liveOn) "STYLE WALL ›" else "SET WALLPAPER ›"
-            val btnFaceColor = if (liveOn) dc.accent else dc.greenDone
-            val btnTextColor = if (liveOn) dc.onAccent else dc.greenInk
-            val btnShadow = android.graphics.drawable.GradientDrawable().apply {
-                setColor(mixArgb(btnFaceColor, dc.cardShadow, if (dc.dark) 0.50f else 0.56f))
-                cornerRadius = ui.dp(9).toFloat()
-            }
-            val btnFace = android.graphics.drawable.GradientDrawable().apply {
-                setColor(btnFaceColor)
-                cornerRadius = ui.dp(9).toFloat()
-                setStroke((1.2f * resources.displayMetrics.density).toInt().coerceAtLeast(2), mixArgb(btnFaceColor, dc.cardStroke, 0.38f))
-            }
-            heroActionBtn.background = android.graphics.drawable.LayerDrawable(arrayOf(btnShadow, btnFace)).apply {
-                setLayerInset(1, 0, 0, 0, ui.dp(2))
-            }
-            heroActionBtn.setTextColor(btnTextColor)
+            heroEq.inactiveColor = mixArgb(dc.bgTop, dc.textDim, 0.40f)
         }
-        root.addView(stageCard, ui.mw(0, 14))
+        root.addView(heroShowcase, LinearLayout.LayoutParams(ui.MATCH, ui.dp(316)).apply {
+            bottomMargin = ui.dp(8)
+        })
 
         // 4. Real-Data Bento Stats Row (Today + Vault)
         val bentoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -2098,32 +2053,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadDefaultFallbackArt(): Bitmap? {
-        val f = File(filesDir, "default.jpg")
-        if (!f.exists()) {
-            defaultArtBmp = null
-            defaultArtModified = -1L
-            return null
-        }
-        val mod = f.lastModified()
-        if (defaultArtBmp == null || defaultArtModified != mod) {
-            defaultArtModified = mod
-            defaultArtBmp = try {
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 480) sample *= 2
-                android.graphics.BitmapFactory.decodeFile(
-                    f.absolutePath,
-                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-                )
-            } catch (_: Exception) {
-                null
-            }
-        }
-        return defaultArtBmp
-    }
-
     private fun updateSetupProgressBar() {
         if (!::setupProgressTrack.isInitialized || !::setupProgressFill.isInitialized) return
         if (setupProgressTrack.width <= 0) {
@@ -2269,16 +2198,6 @@ class MainActivity : Activity() {
         hasNowPlaying = a != null && n.title.isNotBlank()
         heroArt.setArtwork(if (hasNowPlaying) a else null)
         heroEq.setPlaying(hasNowPlaying)
-        val previewBmp = if (hasNowPlaying) a else loadDefaultFallbackArt()
-        val typoOn = TypoSettings.load(this).enabled
-        heroPreview.updateState(
-            bitmap = previewBmp,
-            title = if (hasNowPlaying) n.title else "",
-            artist = if (hasNowPlaying) n.artist else "",
-            showTypography = typoOn,
-            liveTrack = hasNowPlaying,
-            wallpaperActive = isLiveWallpaperOn()
-        )
         npEyebrow.text = if (hasNowPlaying) "NOW PLAYING" else "STANDBY"
 
         if (trackChanged) {
@@ -2374,7 +2293,6 @@ class MainActivity : Activity() {
                         .outputStream()
                         .use { input.copyTo(it) }
                 }
-                defaultArtModified = -1L
                 ArtState.refresh()
                 Toast.makeText(
                     this,
