@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -19,11 +20,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 enum class AppTab(val label: String) {
-    HOME("Home"),
-    WRAPPED("Wrapped"),
-    VAULT("Vault"),
-    JOURNEY("Journey"),
-    PERSONALISE("Personalise")
+    HOME("HOME"),
+    WRAPPED("WRAPPED"),
+    VAULT("VAULT"),
+    JOURNEY("JOURNEY"),
+    PERSONALISE("STYLE")
 }
 
 private class TabGlyphView(
@@ -66,7 +67,7 @@ private class TabGlyphView(
         val s = minOf(w, h)
         val cx = w * 0.5f
         val cy = h * 0.5f
-        val sw = (s * 0.095f).coerceAtLeast(2f)
+        val sw = (s * 0.115f).coerceAtLeast(2.2f)
 
         stroke.color = iconColor
         stroke.strokeWidth = sw
@@ -75,17 +76,17 @@ private class TabGlyphView(
         when (tab) {
             AppTab.HOME -> {
                 path.reset()
-                path.moveTo(cx, s * 0.14f)
-                path.lineTo(s * 0.88f, s * 0.48f)
-                path.lineTo(s * 0.78f, s * 0.48f)
-                path.lineTo(s * 0.78f, s * 0.84f)
-                path.lineTo(s * 0.58f, s * 0.84f)
-                path.lineTo(s * 0.58f, s * 0.59f)
-                path.lineTo(s * 0.42f, s * 0.59f)
-                path.lineTo(s * 0.42f, s * 0.84f)
-                path.lineTo(s * 0.22f, s * 0.84f)
-                path.lineTo(s * 0.22f, s * 0.48f)
-                path.lineTo(s * 0.12f, s * 0.48f)
+                path.moveTo(cx, s * 0.13f)
+                path.lineTo(s * 0.89f, s * 0.47f)
+                path.lineTo(s * 0.78f, s * 0.47f)
+                path.lineTo(s * 0.78f, s * 0.85f)
+                path.lineTo(s * 0.59f, s * 0.85f)
+                path.lineTo(s * 0.59f, s * 0.60f)
+                path.lineTo(s * 0.41f, s * 0.60f)
+                path.lineTo(s * 0.41f, s * 0.85f)
+                path.lineTo(s * 0.22f, s * 0.85f)
+                path.lineTo(s * 0.22f, s * 0.47f)
+                path.lineTo(s * 0.11f, s * 0.47f)
                 path.close()
                 if (filled) {
                     canvas.drawPath(path, fill)
@@ -95,13 +96,13 @@ private class TabGlyphView(
             }
 
             AppTab.WRAPPED -> {
-                val ratios = floatArrayOf(0.38f, 0.62f, 0.84f, 0.54f)
+                val ratios = floatArrayOf(0.40f, 0.64f, 0.88f, 0.56f)
                 val gap = s * 0.10f
-                val barW = (s * 0.78f - gap * 3f) / 4f
+                val barW = (s * 0.80f - gap * 3f) / 4f
                 val startX = (w - (barW * 4f + gap * 3f)) * 0.5f
                 val bottom = s * 0.86f
-                val maxH = s * 0.70f
-                val r = barW * 0.35f
+                val maxH = s * 0.72f
+                val r = barW * 0.26f
                 for (i in ratios.indices) {
                     val bh = maxH * ratios[i]
                     val l = startX + i * (barW + gap)
@@ -111,22 +112,22 @@ private class TabGlyphView(
             }
 
             AppTab.VAULT -> {
-                val pad = s * 0.13f
+                val pad = s * 0.12f
                 rect.set(pad, pad, w - pad, h - pad)
-                canvas.drawRoundRect(rect, s * 0.15f, s * 0.15f, stroke)
-                canvas.drawCircle(s * 0.36f, s * 0.37f, s * 0.085f, fill)
+                canvas.drawRoundRect(rect, s * 0.14f, s * 0.14f, stroke)
+                canvas.drawCircle(s * 0.36f, s * 0.37f, s * 0.09f, fill)
                 path.reset()
-                path.moveTo(s * 0.22f, s * 0.74f)
+                path.moveTo(s * 0.21f, s * 0.75f)
                 path.lineTo(s * 0.44f, s * 0.50f)
                 path.lineTo(s * 0.58f, s * 0.63f)
-                path.lineTo(s * 0.70f, s * 0.46f)
-                path.lineTo(s * 0.80f, s * 0.74f)
+                path.lineTo(s * 0.71f, s * 0.45f)
+                path.lineTo(s * 0.81f, s * 0.75f)
                 path.close()
                 canvas.drawPath(path, fill)
             }
 
             AppTab.JOURNEY -> {
-                val r = s * 0.36f
+                val r = s * 0.37f
                 canvas.drawCircle(cx, cy, r, stroke)
                 rect.set(cx - r * 0.46f, cy - r, cx + r * 0.46f, cy + r)
                 canvas.drawOval(rect, stroke)
@@ -134,12 +135,12 @@ private class TabGlyphView(
             }
 
             AppTab.PERSONALISE -> {
-                val left = s * 0.14f
-                val right = s * 0.86f
-                val y1 = s * 0.30f
-                val y2 = s * 0.56f
-                val y3 = s * 0.80f
-                val knobR = s * 0.095f
+                val left = s * 0.13f
+                val right = s * 0.87f
+                val y1 = s * 0.29f
+                val y2 = s * 0.54f
+                val y3 = s * 0.79f
+                val knobR = s * 0.105f
 
                 // Top slider
                 val k1 = s * 0.64f
@@ -166,12 +167,11 @@ private class TabGlyphView(
 class BottomTabBarView(
     context: Context,
     private val onSelect: (AppTab) -> Unit
-) : LinearLayout(context) {
+) : FrameLayout(context) {
 
     private data class ItemViews(
         val tab: AppTab,
         val container: LinearLayout,
-        val pill: FrameLayout,
         val glyph: TabGlyphView,
         val label: TextView
     )
@@ -179,69 +179,76 @@ class BottomTabBarView(
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
 
-    private val topDivider = View(context)
-    private val itemsRow = LinearLayout(context)
+    private val dockCard = LinearLayout(context)
     private val items = ArrayList<ItemViews>(AppTab.values().size)
     private var selected: AppTab = AppTab.HOME
     private var lastPalette: AppPalette = ThemeManager.shown
 
-    private val mediumFont: Typeface = try {
-        Typeface.createFromAsset(context.assets, "fonts/Poppins-Medium.ttf")
-    } catch (_: Exception) {
-        Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val boldFont: Typeface = try {
+    private val labelFont: Typeface = try {
         Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
     } catch (_: Exception) {
         Typeface.create("sans-serif", Typeface.BOLD)
     }
 
     init {
-        orientation = VERTICAL
-        elevation = dp(8).toFloat()
+        // Outer wrapper sits seamlessly on bgBottom with zero Material elevation shadow;
+        // depth comes purely from Coverwall's chunky hard offset shadow on dockCard.
+        clipChildren = false
+        clipToPadding = false
+        setPadding(dp(14), dp(6), dp(14), dp(10))
 
-        addView(topDivider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)))
-
-        itemsRow.orientation = HORIZONTAL
-        itemsRow.gravity = Gravity.CENTER_VERTICAL
-        itemsRow.setPadding(dp(4), dp(8), dp(4), dp(8))
+        dockCard.orientation = LinearLayout.HORIZONTAL
+        dockCard.gravity = Gravity.CENTER_VERTICAL
+        dockCard.clipChildren = false
+        dockCard.clipToPadding = false
+        dockCard.setPadding(dp(6), dp(6), dp(6), dp(10))
 
         AppTab.values().forEach { tab ->
             val container = LinearLayout(context).apply {
-                orientation = VERTICAL
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(1), dp(2), dp(1), dp(2))
+                minimumHeight = dp(52)
+                setPadding(dp(2), dp(6), dp(2), dp(7))
                 setOnClickListener { onSelect(tab) }
             }
 
-            val pill = FrameLayout(context)
             val glyph = TabGlyphView(context, tab, DashboardColors.from(lastPalette).textDim)
-            pill.addView(glyph, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             container.addView(
-                pill,
-                LayoutParams(dp(48), dp(28)).apply {
+                glyph,
+                LinearLayout.LayoutParams(dp(19), dp(19)).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                 }
             )
 
             val label = TextView(context).apply {
                 text = tab.label
-                textSize = 9.0f
+                textSize = 8.2f
+                letterSpacing = 0.04f
                 includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
+                typeface = labelFont
                 setPadding(0, dp(4), 0, 0)
             }
-            container.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            container.addView(
+                label,
+                LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            )
 
-            itemsRow.addView(container, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            items.add(ItemViews(tab, container, pill, glyph, label))
+            dockCard.addView(
+                container,
+                LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(2)
+                    rightMargin = dp(2)
+                }
+            )
+            items.add(ItemViews(tab, container, glyph, label))
         }
 
-        addView(itemsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(dockCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // Respect gesture/button navigation inset when running on edge-to-edge devices.
         setOnApplyWindowInsetsListener { _, insets ->
@@ -251,11 +258,37 @@ class BottomTabBarView(
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsetBottom
             }
-            itemsRow.setPadding(dp(4), dp(8), dp(4), dp(8) + bottomInset)
+            setPadding(dp(14), dp(6), dp(14), dp(10) + bottomInset)
             insets
         }
 
         applyPalette(lastPalette)
+    }
+
+    private fun activeKeycapDrawable(dc: DashboardColors): LayerDrawable {
+        val radius = dp(10).toFloat()
+        val shadowColor = if (dc.dark) {
+            mixArgb(dc.accent, 0xFF000000.toInt(), 0.52f)
+        } else {
+            mixArgb(dc.accent, dc.cardShadow, 0.58f)
+        }
+        val strokeColor = if (dc.dark) {
+            mixArgb(dc.accent, 0xFF000000.toInt(), 0.22f)
+        } else {
+            mixArgb(dc.accent, dc.cardStroke, 0.36f)
+        }
+        val shadow = GradientDrawable().apply {
+            setColor(shadowColor)
+            cornerRadius = radius
+        }
+        val face = GradientDrawable().apply {
+            setColor(dc.accent)
+            cornerRadius = radius
+            setStroke((1.2f * density).toInt().coerceAtLeast(2), strokeColor)
+        }
+        return LayerDrawable(arrayOf(shadow, face)).apply {
+            setLayerInset(1, 0, 0, 0, dp(3))
+        }
     }
 
     fun setSelectedTab(tab: AppTab, animate: Boolean = true) {
@@ -267,49 +300,52 @@ class BottomTabBarView(
     fun applyPalette(p: AppPalette) {
         lastPalette = p
         val dc = DashboardColors.from(p)
-        setBackgroundColor(dc.navBarBg)
-        topDivider.setBackgroundColor(mixArgb(dc.navBarBg, dc.cardStroke, if (dc.dark) 0.58f else 0.72f))
+        setBackgroundColor(dc.bgBottom)
+        dockCard.background = makeDashboardCardDrawable(dc, ::dp, density, radiusDp = 15, shadowDp = 4)
         renderState(animate = false)
     }
 
     private fun renderState(animate: Boolean) {
         val dc = DashboardColors.from(lastPalette)
-        val inactiveColor = mixArgb(dc.navBarBg, dc.textDim, 0.78f)
+        val inactiveColor = mixArgb(dc.cardFill, dc.textDim, if (dc.dark) 0.78f else 0.85f)
 
         items.forEach { item ->
             val isActive = item.tab == selected
             if (isActive) {
-                item.pill.background = GradientDrawable().apply {
-                    setColor(dc.accent)
-                    cornerRadius = dp(999).toFloat()
-                }
+                item.container.background = activeKeycapDrawable(dc)
+                item.container.setPadding(dp(2), dp(6), dp(2), dp(9))
                 item.glyph.iconColor = dc.onAccent
                 item.glyph.filled = true
-                item.label.typeface = boldFont
-                item.label.setTextColor(dc.text)
+                item.label.typeface = labelFont
+                item.label.setTextColor(dc.onAccent)
                 if (animate) {
-                    item.pill.animate().cancel()
-                    item.pill.scaleX = 0.80f
-                    item.pill.scaleY = 0.80f
-                    item.pill.animate()
+                    item.container.animate().cancel()
+                    item.container.scaleX = 0.88f
+                    item.container.scaleY = 0.88f
+                    item.container.translationY = dp(1).toFloat()
+                    item.container.animate()
                         .scaleX(1f)
                         .scaleY(1f)
-                        .setDuration(240L)
+                        .translationY(0f)
+                        .setDuration(220L)
                         .setInterpolator(OvershootInterpolator(1.35f))
                         .start()
                 } else {
-                    item.pill.scaleX = 1f
-                    item.pill.scaleY = 1f
+                    item.container.scaleX = 1f
+                    item.container.scaleY = 1f
+                    item.container.translationY = 0f
                 }
             } else {
-                item.pill.background = null
+                item.container.background = null
+                item.container.setPadding(dp(2), dp(7), dp(2), dp(8))
                 item.glyph.iconColor = inactiveColor
                 item.glyph.filled = false
-                item.label.typeface = mediumFont
+                item.label.typeface = labelFont
                 item.label.setTextColor(inactiveColor)
-                item.pill.animate().cancel()
-                item.pill.scaleX = 1f
-                item.pill.scaleY = 1f
+                item.container.animate().cancel()
+                item.container.scaleX = 1f
+                item.container.scaleY = 1f
+                item.container.translationY = 0f
             }
         }
     }

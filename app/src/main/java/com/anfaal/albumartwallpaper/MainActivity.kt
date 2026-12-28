@@ -517,7 +517,7 @@ internal fun makeDashboardWellDrawable(
 
 internal fun applyDashboardSystemBars(act: android.app.Activity, dc: DashboardColors) {
     act.window.statusBarColor = dc.bgTop
-    act.window.navigationBarColor = dc.navBarBg
+    act.window.navigationBarColor = dc.bgBottom
     val light = !dc.dark
     @Suppress("DEPRECATION")
     act.window.decorView.systemUiVisibility = if (light) {
