@@ -326,59 +326,59 @@ class HeroArtView(context: Context) : View(context) {
         if (currentArt != null || prevArt != null) {
             val save = canvas.saveLayer(0f, 0f, w, h, null)
 
-            // Crossfade between previous and current album artwork using its true colors.
+            // Crossfade between previous and current album artwork at full crisp focus.
             val oldBlur = prevBlurred
             val oldArt = prevArt
             if (oldArt != null && fade < 1f) {
                 val outFactor = 1f - fade
-                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (150 * outFactor).toInt())
-                drawCoverBitmap(canvas, oldArt, w, h, 0.5f, (235 * outFactor).toInt())
+                if (oldBlur != null) drawCoverBitmap(canvas, oldBlur, w, h, 0.5f, (55 * outFactor).toInt())
+                drawCoverBitmap(canvas, oldArt, w, h, 0.5f, (255 * outFactor).toInt())
             }
 
             val curBlur = blurredArt
             val curArt = currentArt
             if (curArt != null) {
-                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (150 * fade).toInt())
-                drawCoverBitmap(canvas, curArt, w, h, 0.5f, (235 * fade).toInt())
+                if (curBlur != null) drawCoverBitmap(canvas, curBlur, w, h, 0.5f, (55 * fade).toInt())
+                drawCoverBitmap(canvas, curArt, w, h, 0.5f, (255 * fade).toInt())
             }
 
-            // Subtle accent glow in upper sky tying the hero into the extracted palette.
+            // Subtle accent rim glow tying hero edges into the extracted palette without washing faces.
             glowPaint.shader = android.graphics.RadialGradient(
-                w * 0.85f, h * 0.25f, w * 0.72f,
-                intArrayOf((accent and 0x00FFFFFF) or 0x3D000000, 0x00000000),
+                w * 0.88f, h * 0.22f, w * 0.62f,
+                intArrayOf((accent and 0x00FFFFFF) or 0x26000000, 0x00000000),
                 floatArrayOf(0f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w, h, glowPaint)
 
-            // Strong top fade so Coverwall + headline stay razor-sharp even on pure white or busy cutouts.
+            // Focused top fade stops just below the headline so the album art opens up cleanly underneath.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.46f,
-                intArrayOf(0x00FFFFFF, 0x22FFFFFF, 0xAAFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                floatArrayOf(0f, 0.38f, 0.78f, 1f),
+                0f, 0f, 0f, h * 0.28f,
+                intArrayOf(0x00FFFFFF, 0x33FFFFFF, 0xD8FFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                floatArrayOf(0f, 0.36f, 0.78f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.47f, maskPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.29f, maskPaint)
 
-            // Smooth bottom fade melting directly into the active theme background below the hero stage.
+            // Smooth bottom fade melting directly into the theme background below the studio card.
             maskPaint.shader = android.graphics.LinearGradient(
-                0f, h * 0.56f, 0f, h,
+                0f, h * 0.70f, 0f, h,
                 intArrayOf(0xFFFFFFFF.toInt(), 0xB8FFFFFF.toInt(), 0x38FFFFFF, 0x00FFFFFF),
                 floatArrayOf(0f, 0.45f, 0.80f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, h * 0.56f, w, h, maskPaint)
+            canvas.drawRect(0f, h * 0.70f, w, h, maskPaint)
 
             canvas.restoreToCount(save)
 
-            // Soft top scrim tinted with the active theme's bgTop guarantees contrast behind headline text.
+            // Crisp top scrim keeps logo & headline legible without dimming the artwork below.
             glowPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h * 0.42f,
-                intArrayOf((scrimColor and 0x00FFFFFF) or 0xCC000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x66000000, 0x00000000),
-                floatArrayOf(0f, 0.55f, 1f),
+                0f, 0f, 0f, h * 0.26f,
+                intArrayOf((scrimColor and 0x00FFFFFF) or 0xB8000000.toInt(), (scrimColor and 0x00FFFFFF) or 0x44000000, 0x00000000),
+                floatArrayOf(0f, 0.56f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h * 0.42f, glowPaint)
+            canvas.drawRect(0f, 0f, w, h * 0.26f, glowPaint)
         }
 
         drawSkyClouds(canvas, w, h)
@@ -1147,7 +1147,7 @@ class MainActivity : Activity() {
             heroArt,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                ui.dp(340),
+                ui.dp(420),
                 Gravity.TOP
             )
         )
@@ -1255,7 +1255,10 @@ class MainActivity : Activity() {
                 else -> "SET UP"
             }
         }
-        root.addView(heading, ui.mw(2, 16))
+        root.addView(heading, ui.mw(2, 6))
+
+        // Open unobstructed hero window so the album artwork shines in full crisp focus.
+        root.addView(View(this), LinearLayout.LayoutParams(ui.MATCH, ui.dp(116)))
 
         // 3. Centerpiece Hero Studio Card: Miniature Live Wallpaper Phone Preview + Now Playing Controls
         val stageCard = LinearLayout(this).apply {
@@ -1270,14 +1273,14 @@ class MainActivity : Activity() {
         }
         stageCard.addView(
             heroPreview,
-            LinearLayout.LayoutParams(ui.dp(96), ui.dp(166)).apply {
+            LinearLayout.LayoutParams(ui.dp(106), ui.dp(182)).apply {
                 rightMargin = ui.dp(14)
             }
         )
 
         val stageCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ui.dp(160), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ui.dp(174), 1f)
             gravity = Gravity.CENTER_VERTICAL
         }
 
@@ -1323,12 +1326,12 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        stageCol.addView(npArtist, ui.mw(0, 10))
+        stageCol.addView(npArtist, ui.mw(0, 12))
 
         heroEq = StudioEqualizerView(this)
         stageCol.addView(
             heroEq,
-            LinearLayout.LayoutParams(ui.MATCH, ui.dp(28)).apply { bottomMargin = ui.dp(10) }
+            LinearLayout.LayoutParams(ui.MATCH, ui.dp(30)).apply { bottomMargin = ui.dp(12) }
         )
 
         val actionRow = LinearLayout(this).apply {

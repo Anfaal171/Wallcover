@@ -342,10 +342,13 @@ class LiveWallPhonePreviewView(context: Context) : View(context) {
 class StudioEqualizerView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val barRect = RectF()
-    private val barCount = 11
-    private val weights = floatArrayOf(0.32f, 0.55f, 0.80f, 0.58f, 0.96f, 0.72f, 1.0f, 0.62f, 0.84f, 0.48f, 0.30f)
-    private val phases = FloatArray(barCount) { it * 0.68f }
-    private val speeds = FloatArray(barCount) { 2.4f + (it % 4) * 0.55f }
+    private val barCount = 20
+    private val weights = floatArrayOf(
+        0.26f, 0.44f, 0.62f, 0.42f, 0.84f, 0.56f, 0.96f, 0.68f, 0.48f, 0.92f,
+        1.0f, 0.64f, 0.86f, 0.52f, 0.78f, 0.44f, 0.68f, 0.38f, 0.50f, 0.24f
+    )
+    private val phases = FloatArray(barCount) { it * 0.54f }
+    private val speeds = FloatArray(barCount) { 2.2f + (it % 5) * 0.48f }
 
     private var playing = false
     private var running = false
@@ -413,25 +416,25 @@ class StudioEqualizerView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val gap = w * 0.032f
-        val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(3f)
+        val gap = (w * 0.022f).coerceAtLeast(2.5f)
+        val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2.2f)
         val totalW = barW * barCount + gap * (barCount - 1)
         val startX = (w - totalW) * 0.5f
-        val r = barW * 0.42f
+        val r = barW * 0.5f
         val t = (SystemClock.uptimeMillis() - startMs) / 1000f
 
         for (i in 0 until barCount) {
             val frac = if (playing) {
                 val wave = (sin((t * speeds[i] + phases[i]).toDouble()) + 1.0) * 0.5
-                (weights[i] * (0.40f + 0.62f * wave.toFloat())).coerceIn(0.18f, 1f)
+                (weights[i] * (0.36f + 0.66f * wave.toFloat())).coerceIn(0.16f, 1f)
             } else {
-                (weights[i] * 0.30f).coerceIn(0.16f, 0.34f)
+                (weights[i] * 0.28f).coerceIn(0.14f, 0.30f)
             }
-            val barH = (h * frac).coerceAtLeast(barW * 0.9f)
+            val barH = (h * frac).coerceAtLeast(barW * 1.15f)
             val left = startX + i * (barW + gap)
             val top = (h - barH) * 0.5f
             paint.color = if (playing) {
-                if (i % 3 == 0) mixArgb(accent, 0xFFFFFFFF.toInt(), 0.16f) else accent
+                if (i % 4 == 0) mixArgb(accent, 0xFFFFFFFF.toInt(), 0.20f) else accent
             } else {
                 inactiveColor
             }
