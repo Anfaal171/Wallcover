@@ -340,7 +340,7 @@ class ListeningDatabase(context: Context) :
                 "WHERE TRIM(s.artist) != '' " +
                 "GROUP BY LOWER(TRIM(s.artist)) " +
                 "ORDER BY plays DESC LIMIT ?",
-            arrayOf((limit * 2).coerceAtLeast(20).toString())
+            arrayOf((limit * 3).coerceAtLeast(40).toString())
         ).use { c ->
             while (c.moveToNext() && result.size < limit) {
                 val name = c.getString(0) ?: continue
@@ -350,7 +350,9 @@ class ListeningDatabase(context: Context) :
                 val source = c.getString(5) ?: ""
                 if (source == "manual") continue
                 val missing = country.isBlank() || genre.isBlank()
-                if (missing && (updatedAt == 0L || now - updatedAt >= retryAfterMs)) {
+                // Older lookups before the iTunes fallback ("musicbrainz" / "musicbrainz_miss") can retry immediately.
+                val needsUpgrade = source != "mb_itunes" && source != "mb_itunes_miss"
+                if (missing && (updatedAt == 0L || needsUpgrade || now - updatedAt >= retryAfterMs)) {
                     result.add(name)
                 }
             }

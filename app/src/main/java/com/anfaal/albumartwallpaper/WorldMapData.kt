@@ -251,18 +251,38 @@ object WorldMapData {
         val lower = area.trim().lowercase(Locale.US)
         COUNTRIES.values.firstOrNull { it.name.lowercase(Locale.US) == lower }?.let { return it.code }
         return when {
-            lower.contains("united states") || lower == "usa" || lower == "los angeles" || lower == "new york" || lower == "atlanta" || lower == "chicago" -> "US"
-            lower.contains("england") || lower.contains("scotland") || lower.contains("wales") || lower == "london" -> "GB"
-            lower.contains("india") || lower == "mumbai" || lower == "kochi" || lower == "chennai" || lower == "bengaluru" || lower == "delhi" -> "IN"
-            lower.contains("korea") || lower == "seoul" -> "KR"
-            lower.contains("japan") || lower == "tokyo" -> "JP"
-            lower.contains("canada") || lower == "toronto" -> "CA"
-            lower.contains("australia") || lower == "sydney" || lower == "melbourne" -> "AU"
-            lower.contains("germany") || lower == "berlin" -> "DE"
-            lower.contains("france") || lower == "paris" -> "FR"
-            lower.contains("brazil") -> "BR"
-            lower.contains("mexico") -> "MX"
+            lower == "uk" || lower == "u.k." || lower.contains("united kingdom") ||
+                lower.contains("england") || lower.contains("scotland") || lower.contains("wales") ||
+                lower.contains("northern ireland") || lower == "london" || lower == "manchester" ||
+                lower == "liverpool" || lower == "glasgow" || lower == "birmingham" || lower == "bristol" ||
+                lower == "leeds" || lower == "sheffield" || lower == "brighton" -> "GB"
+            lower.contains("united states") || lower == "usa" || lower == "u.s." ||
+                lower == "los angeles" || lower == "new york" || lower == "new york city" ||
+                lower == "brooklyn" || lower == "manhattan" || lower == "atlanta" ||
+                lower == "chicago" || lower == "compton" || lower == "miami" ||
+                lower == "nashville" || lower == "seattle" || lower == "boston" ||
+                lower == "detroit" || lower == "houston" || lower == "philadelphia" ||
+                lower == "austin" || lower == "san francisco" || lower == "oakland" ||
+                lower == "strafford" || lower == "vermont" || lower == "california" ||
+                lower == "texas" || lower == "florida" || lower == "georgia" -> "US"
+            lower.contains("india") || lower == "mumbai" || lower == "kochi" || lower == "chennai" ||
+                lower == "bengaluru" || lower == "bangalore" || lower == "delhi" || lower == "new delhi" ||
+                lower == "hyderabad" || lower == "pune" || lower == "kolkata" ||
+                lower == "thiruvananthapuram" || lower == "trivandrum" || lower == "kozhikode" -> "IN"
+            lower.contains("korea") || lower == "seoul" || lower == "busan" -> "KR"
+            lower.contains("japan") || lower == "tokyo" || lower == "osaka" || lower == "kyoto" -> "JP"
+            lower.contains("canada") || lower == "toronto" || lower == "vancouver" || lower == "montreal" -> "CA"
+            lower.contains("australia") || lower == "sydney" || lower == "melbourne" || lower == "perth" -> "AU"
+            lower.contains("germany") || lower == "berlin" || lower == "hamburg" || lower == "munich" -> "DE"
+            lower.contains("france") || lower == "paris" || lower == "lyon" || lower == "marseille" -> "FR"
+            lower.contains("ireland") || lower == "dublin" -> "IE"
+            lower.contains("brazil") || lower == "sao paulo" || lower == "rio de janeiro" -> "BR"
+            lower.contains("mexico") || lower == "mexico city" -> "MX"
             lower.contains("sweden") || lower == "stockholm" -> "SE"
+            lower.contains("norway") || lower == "oslo" -> "NO"
+            lower.contains("spain") || lower == "madrid" || lower == "barcelona" -> "ES"
+            lower.contains("italy") || lower == "rome" || lower == "milan" -> "IT"
+            lower.contains("netherlands") || lower == "amsterdam" -> "NL"
             else -> null
         }
     }

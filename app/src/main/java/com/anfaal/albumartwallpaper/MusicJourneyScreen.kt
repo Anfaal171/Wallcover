@@ -152,9 +152,9 @@ class MusicJourneyScreen(
 
     private fun refreshArtistAvatars(root: View) {
         if (root is ArtistAvatarView) {
-            val artistTag = root.tag as? String
-            if (!artistTag.isNullOrBlank() && root.artwork == null) {
-                loadArtistArtworkAsync(artistTag, root)
+            val artist = root.tag as? ArtistStat
+            if (artist != null && root.artwork == null) {
+                loadArtistArtworkAsync(artist.name, root, artist.latestAlbum)
             }
         } else if (root is android.view.ViewGroup) {
             for (i in 0 until root.childCount) {
@@ -186,8 +186,11 @@ class MusicJourneyScreen(
         if (snap.untaggedArtistsCount <= 0) return
         MusicMetadataEnricher.enrichMissingBatch(
             ctx = act,
-            maxCount = 8,
+            maxCount = 25,
             forceRetry = false,
+            onArtistUpdated = {
+                if (alive) refreshData(runAutoEnrich = false)
+            },
             onComplete = { updated ->
                 if (alive && updated > 0) {
                     refreshData(runAutoEnrich = false)
@@ -594,31 +597,27 @@ class MusicJourneyScreen(
     private fun buildMusicDnaCard(data: JourneySnapshot, jp: JourneyPalette): View {
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(15))
+            setPadding(ui.dp(11), ui.dp(11), ui.dp(11), ui.dp(15))
         }
-        card.addView(cardHeader(JourneyIconKind.NOTE, "YOUR MUSIC DNA", jp), ui.mw(0, 8))
+        card.addView(cardHeader(JourneyIconKind.NOTE, "MUSIC DNA", jp), ui.mw(0, 8))
 
         val body = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val topLabel = data.genres.firstOrNull()?.let {
-            if (it.label.length <= 8) it.label else "Your\nVibe"
-        } ?: "No\nData"
-
         val donut = MusicDnaDonutView(act, jp).apply {
             items = data.genres
             centerTitle = if (data.genres.isEmpty()) "No\nData" else "Your\nVibe"
         }
-        body.addView(donut, LinearLayout.LayoutParams(ui.dp(80), ui.dp(80)).apply { rightMargin = ui.dp(8) })
+        body.addView(donut, LinearLayout.LayoutParams(ui.dp(68), ui.dp(68)).apply { rightMargin = ui.dp(7) })
 
         val legend = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val legendTextTvs = ArrayList<TextView>()
         if (data.genres.isEmpty()) {
             val emptyTv = TextView(act).apply {
                 text = "Genres appear as tracks are detected or tagged."
-                textSize = 9.5f
+                textSize = 9f
                 typeface = ui.font(false)
                 setLineSpacing(0f, 1.18f)
             }
@@ -638,10 +637,10 @@ class MusicJourneyScreen(
                         setStroke(ui.dp(1), jp.stroke)
                     }
                 }
-                row.addView(dot, LinearLayout.LayoutParams(ui.dp(9), ui.dp(9)).apply { rightMargin = ui.dp(5) })
+                row.addView(dot, LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { rightMargin = ui.dp(4) })
                 val lbl = TextView(act).apply {
                     text = "${g.label} ${g.pct}%"
-                    textSize = 9.5f
+                    textSize = 8.5f
                     typeface = ui.font(true)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -662,8 +661,7 @@ class MusicJourneyScreen(
         body.addView(legend, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         card.addView(body, LinearLayout.LayoutParams(ui.MATCH, 0, 1f))
 
-        // Accessibility hint if metadata is sparse
-        if (data.genres.isNotEmpty() && topLabel != "No\nData") {
+        if (data.genres.isNotEmpty()) {
             donut.contentDescription = "Top genre ${data.genres.first().label}"
         }
 
@@ -725,6 +723,7 @@ class MusicJourneyScreen(
         card.addView(cardHeader(JourneyIconKind.STAR, "YOUR TOP ARTISTS", jp, viewAllBtn), ui.mw(0, 10))
 
         val artistNameTvs = ArrayList<TextView>()
+        val artistMetaTvs = ArrayList<TextView>()
         if (data.topArtists.isEmpty()) {
             val emptyTv = TextView(act).apply {
                 text = "Your most-played artists will appear here once you listen."
@@ -738,7 +737,7 @@ class MusicJourneyScreen(
         } else {
             val row = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.TOP
             }
             val slots = data.topArtists.take(5)
             slots.forEachIndexed { idx, artist ->
@@ -750,9 +749,9 @@ class MusicJourneyScreen(
                 }.also { ui.pressFeedback(it, pressDepthDp = 2) }
 
                 val avatar = ArtistAvatarView(act, jp, jp.chartColors[idx % jp.chartColors.size], artist.name).apply {
-                    tag = artist.name
+                    tag = artist
                 }
-                loadArtistArtworkAsync(artist.name, avatar)
+                loadArtistArtworkAsync(artist.name, avatar, artist.latestAlbum)
                 col.addView(avatar, LinearLayout.LayoutParams(ui.dp(50), ui.dp(50)))
 
                 val nameTv = TextView(act).apply {
@@ -766,6 +765,23 @@ class MusicJourneyScreen(
                 }
                 artistNameTvs.add(nameTv)
                 col.addView(nameTv, ui.mw())
+
+                val metaLine = listOfNotNull(
+                    artist.country.ifBlank { null },
+                    artist.genre.ifBlank { null }
+                ).joinToString(" · ").ifBlank { "Tap to tag" }
+                val metaTv = TextView(act).apply {
+                    text = metaLine
+                    textSize = 7.5f
+                    typeface = ui.font(false)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(ui.dp(1), ui.dp(1), ui.dp(1), 0)
+                }
+                artistMetaTvs.add(metaTv)
+                col.addView(metaTv, ui.mw())
+
                 row.addView(col, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
             }
             // Keep neat 5-slot symmetry when fewer than 5 artists exist.
@@ -780,7 +796,8 @@ class MusicJourneyScreen(
             card.background = cardBg(j, 14, 4)
             viewAllBtn.setTextColor(j.text)
             viewAllBtn.background = pillDrawable(j.cardInner, j.stroke, 999, 1.2f)
-            artistNameTvs.forEach { it.setTextColor(j.textDim) }
+            artistNameTvs.forEach { it.setTextColor(j.text) }
+            artistMetaTvs.forEach { it.setTextColor(j.textDim) }
         }
         return card
     }
@@ -1047,6 +1064,20 @@ class MusicJourneyScreen(
             )
             setSelection(langOptions.indexOfFirst { it.first == artist.language }.coerceAtLeast(0))
         }
+        box.addView(TextView(act).apply {
+            val summaryParts = listOfNotNull(
+                "${artist.plays} ${if (artist.plays == 1) "play" else "plays"}",
+                formatDuration(artist.durationMs),
+                artist.country.takeIf { it.isNotBlank() }?.let { WorldMapData.countryName(it) },
+                artist.genre.ifBlank { null },
+                artist.language.takeIf { it.isNotBlank() }?.let { MusicMetadataEnricher.languageName(it) }
+            )
+            text = summaryParts.joinToString(" · ")
+            textSize = 11.5f
+            typeface = ui.font(false)
+            alpha = 0.78f
+            setPadding(0, 0, 0, ui.dp(10))
+        })
         box.addView(TextView(act).apply { text = "Genre"; textSize = 11f; typeface = ui.font(true) })
         box.addView(genreInput, ui.mw(0, 10))
         box.addView(TextView(act).apply { text = "Origin Country"; textSize = 11f; typeface = ui.font(true) })
@@ -1078,16 +1109,19 @@ class MusicJourneyScreen(
             append("• Countries: ${data.sessionsWithCountry} / $total\n")
             append("• Languages: ${data.sessionsWithLanguage} / $total\n")
             append("• Genres: ${data.sessionsWithGenre} / $total\n\n")
-            append("Artist origins and genres are fetched from MusicBrainz only when missing. Languages are detected from track scripts and cached lyrics. You can also edit any artist's tags manually.")
+            append("Artist countries come from MusicBrainz, genres combine MusicBrainz + iTunes, and artist photos come from your vault, Deezer, or iTunes. Languages are detected from track scripts and cached lyrics. You can also edit any artist manually.")
         }
         AlertDialog.Builder(act)
             .setTitle("Journey Metadata")
             .setMessage(msg)
-            .setPositiveButton("Refresh from MusicBrainz") { _, _ ->
+            .setPositiveButton("Refresh Artist Data") { _, _ ->
                 val started = MusicMetadataEnricher.enrichMissingBatch(
                     ctx = act,
-                    maxCount = 20,
+                    maxCount = 25,
                     forceRetry = true,
+                    onArtistUpdated = {
+                        if (alive) refreshData(runAutoEnrich = false)
+                    },
                     onComplete = { updated ->
                         if (alive) {
                             Toast.makeText(
@@ -1101,7 +1135,7 @@ class MusicJourneyScreen(
                 )
                 Toast.makeText(
                     act,
-                    if (started) "Looking up missing artist metadata…" else "Already refreshing metadata…",
+                    if (started) "Fetching artist countries, genres & photos…" else "Already refreshing metadata…",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1110,7 +1144,7 @@ class MusicJourneyScreen(
             .show()
     }
 
-    private fun loadArtistArtworkAsync(artistName: String, target: ArtistAvatarView) {
+    private fun loadArtistArtworkAsync(artistName: String, target: ArtistAvatarView, latestAlbum: String = "") {
         val key = artistName.trim().lowercase(Locale.US)
         val cached = artCache[key]
         if (cached != null && !cached.isRecycled) {
@@ -1123,17 +1157,36 @@ class MusicJourneyScreen(
             target.artwork = now.art
             return
         }
-        val file = vaultArtMap[key] ?: return
         if (artIo.isShutdown) return
-        try {
-            artIo.execute {
-                val found = if (file.isFile) decodeSmall(file, 180) else null
-                artCache[key] = found
-                if (found != null && alive) {
-                    main.post { target.artwork = found }
+        val vaultFile = vaultArtMap[key]
+        val diskArtFile = MusicMetadataEnricher.getCachedArtistImageFile(act, artistName)
+        val localFile = diskArtFile ?: vaultFile
+        if (localFile != null && localFile.isFile) {
+            try {
+                artIo.execute {
+                    val found = decodeSmall(localFile, 180)
+                    if (found != null) {
+                        artCache[key] = found
+                        if (alive) main.post { target.artwork = found }
+                    }
                 }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
+            return
+        }
+        // Fetch real artist portrait (Deezer) or high-res album art fallback (iTunes) and cache locally.
+        MusicMetadataEnricher.fetchArtistImageAsync(act, artistName, latestAlbum) { downloaded ->
+            if (!alive || artIo.isShutdown) return@fetchArtistImageAsync
+            try {
+                artIo.execute {
+                    val bmp = decodeSmall(downloaded, 180)
+                    if (bmp != null) {
+                        artCache[key] = bmp
+                        if (alive) main.post { target.artwork = bmp }
+                    }
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 

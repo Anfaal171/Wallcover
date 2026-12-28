@@ -153,6 +153,198 @@ object MusicMetadataEnricher {
         object Error : MbLookup()
     }
 
+    private const val ARTIST_ART_DIR = "artist_art"
+    private const val ARTIST_ART_MISS_COOLDOWN_MS = 3L * 24L * 3600L * 1000L
+    private const val MAX_ARTIST_IMG_BYTES = 4 * 1024 * 1024
+    private val imageExecutor = Executors.newFixedThreadPool(2)
+    private val imageInFlight = HashSet<String>()
+
+    private fun artistKeyHash(artistName: String): String {
+        val norm = primaryArtist(artistName).lowercase(Locale.US)
+        val digest = MessageDigest.getInstance("SHA-256").digest(norm.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    fun getCachedArtistImageFile(ctx: Context, artistName: String): File? {
+        if (primaryArtist(artistName).isBlank()) return null
+        val dir = File(ctx.cacheDir, ARTIST_ART_DIR)
+        val f = File(dir, "${artistKeyHash(artistName)}.jpg")
+        return if (f.isFile && f.length() > 100L) f else null
+    }
+
+    fun fetchArtistImageAsync(
+        ctx: Context,
+        artistName: String,
+        latestAlbum: String = "",
+        onReady: (File) -> Unit
+    ) {
+        val clean = primaryArtist(artistName)
+        if (clean.isBlank()) return
+        val existing = getCachedArtistImageFile(ctx, clean)
+        if (existing != null) {
+            onReady(existing)
+            return
+        }
+        val hash = artistKeyHash(clean)
+        synchronized(imageInFlight) {
+            if (!imageInFlight.add(hash)) return
+        }
+        val appCtx = ctx.applicationContext
+        imageExecutor.execute {
+            try {
+                val dir = File(appCtx.cacheDir, ARTIST_ART_DIR)
+                if (!dir.exists()) dir.mkdirs()
+                val target = File(dir, "$hash.jpg")
+                val missMarker = File(dir, "$hash.miss")
+                if (missMarker.isFile && System.currentTimeMillis() - missMarker.lastModified() < ARTIST_ART_MISS_COOLDOWN_MS) {
+                    return@execute
+                }
+
+                // 1. Try Deezer public API for a real artist portrait photo.
+                var bytes = fetchDeezerArtistPortrait(clean)
+                // 2. Fallback to iTunes Search API high-res album artwork for that artist.
+                if (bytes == null) {
+                    bytes = fetchItunesArtistArtwork(clean, latestAlbum)
+                }
+
+                if (bytes != null && bytes.size > 100) {
+                    val tmp = File(dir, "$hash.jpg.tmp")
+                    tmp.writeBytes(bytes)
+                    if (target.exists()) target.delete()
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                        tmp.delete()
+                    }
+                    missMarker.delete()
+                    if (target.isFile && target.length() > 100L) {
+                        main.post { onReady(target) }
+                    }
+                } else {
+                    try { missMarker.writeText("0") } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {
+            } finally {
+                synchronized(imageInFlight) { imageInFlight.remove(hash) }
+            }
+        }
+    }
+
+    private fun fetchDeezerArtistPortrait(artist: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val q = URLEncoder.encode(artist, "UTF-8")
+            val url = URL("https://api.deezer.com/search/artist?q=$q&limit=5")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Coverwall/1.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = JSONObject(body).optJSONArray("data") ?: return null
+            val wanted = normAlpha(artist)
+            var bestUrl: String? = null
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val name = normAlpha(item.optString("name", ""))
+                val pic = item.optString("picture_big", "")
+                    .ifBlank { item.optString("picture_medium", "") }
+                if (pic.isBlank() || pic.contains("/artist//") || pic.contains("d41d8cd98f00b204e9800998ecf8427e")) {
+                    continue
+                }
+                if (name == wanted) {
+                    bestUrl = pic
+                    break
+                }
+                if (bestUrl == null && (name.contains(wanted) || wanted.contains(name))) {
+                    bestUrl = pic
+                }
+            }
+            if (bestUrl == null) return null
+            downloadBytes(bestUrl)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchItunesArtistArtwork(artist: String, latestAlbum: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val queryText = if (latestAlbum.isNotBlank()) "$artist $latestAlbum" else artist
+            val q = URLEncoder.encode(queryText, "UTF-8")
+            val url = URL("https://itunes.apple.com/search?term=$q&media=music&entity=song&limit=5")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Coverwall/1.0")
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = JSONObject(body).optJSONArray("results") ?: return null
+            val wanted = normAlpha(artist)
+            var artUrl: String? = null
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val name = normAlpha(item.optString("artistName", ""))
+                val raw = item.optString("artworkUrl100", "")
+                if (raw.isBlank()) continue
+                if (name == wanted) {
+                    artUrl = raw
+                    break
+                }
+                if (artUrl == null && (name.contains(wanted) || wanted.contains(name))) {
+                    artUrl = raw
+                }
+            }
+            val scaled = artUrl?.replace(Regex("\\d+x\\d+bb"), "600x600bb") ?: return null
+            downloadBytes(scaled)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun downloadBytes(urlStr: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 7000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Coverwall/1.0")
+            }
+            if (conn.responseCode != 200) return null
+            val len = conn.contentLength
+            if (len > MAX_ARTIST_IMG_BYTES) return null
+            val out = java.io.ByteArrayOutputStream()
+            conn.inputStream.use { inp ->
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n == -1) break
+                    total += n
+                    if (total > MAX_ARTIST_IMG_BYTES) return null
+                    out.write(buf, 0, n)
+                }
+            }
+            out.toByteArray()
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun normAlpha(raw: String): String =
+        raw.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")
+
     fun enrichArtistAsync(ctx: Context, artist: String, onUpdated: (() -> Unit)? = null) {
         val clean = primaryArtist(artist)
         if (clean.isBlank()) return
@@ -169,28 +361,22 @@ object MusicMetadataEnricher {
                 if (existing != null &&
                     (existing.source == "manual" ||
                         (existing.country.isNotBlank() && existing.genre.isNotBlank()) ||
-                        now - existing.updatedAt < RETRY_COOLDOWN_MS)
+                        ((existing.source == "mb_itunes" || existing.source == "mb_itunes_miss") && now - existing.updatedAt < RETRY_COOLDOWN_MS))
                 ) {
                     return@execute
                 }
-                when (val fetched = queryMusicBrainz(clean)) {
-                    is MbLookup.Found -> {
-                        db.saveAutoArtistMeta(
-                            artist = artist,
-                            genre = fetched.genre,
-                            country = fetched.country,
-                            language = "",
-                            source = "musicbrainz"
-                        )
-                        if (onUpdated != null) main.post { onUpdated() }
-                    }
-                    MbLookup.NotFound -> {
-                        // Only cache genuine HTTP 200 misses, never transient offline errors.
-                        db.saveAutoArtistMeta(artist, "", "", "", source = "musicbrainz_miss")
-                    }
-                    MbLookup.Error -> {
-                        // Leave untouched so it retries when connectivity returns.
-                    }
+                val (genre, country, hadError) = resolveArtistMeta(clean, existing?.genre.orEmpty(), existing?.country.orEmpty())
+                if (genre.isNotBlank() || country.isNotBlank()) {
+                    db.saveAutoArtistMeta(
+                        artist = artist,
+                        genre = genre,
+                        country = country,
+                        language = "",
+                        source = "mb_itunes"
+                    )
+                    if (onUpdated != null) main.post { onUpdated() }
+                } else if (!hadError) {
+                    db.saveAutoArtistMeta(artist, "", "", "", source = "mb_itunes_miss")
                 }
             } catch (_: Exception) {
             } finally {
@@ -201,9 +387,10 @@ object MusicMetadataEnricher {
 
     fun enrichMissingBatch(
         ctx: Context,
-        maxCount: Int = 12,
+        maxCount: Int = 25,
         forceRetry: Boolean = false,
         onProgress: ((done: Int, total: Int, currentArtist: String) -> Unit)? = null,
+        onArtistUpdated: (() -> Unit)? = null,
         onComplete: ((updatedCount: Int) -> Unit)? = null
     ): Boolean {
         if (!batchRunning.compareAndSet(false, true)) return false
@@ -219,23 +406,28 @@ object MusicMetadataEnricher {
                     if (onProgress != null) main.post { onProgress(idx, total, artistName) }
                     val clean = primaryArtist(artistName)
                     if (clean.isBlank()) return@forEachIndexed
-                    when (val fetched = queryMusicBrainz(clean)) {
-                        is MbLookup.Found -> {
-                            db.saveAutoArtistMeta(
-                                artist = artistName,
-                                genre = fetched.genre,
-                                country = fetched.country,
-                                language = "",
-                                source = "musicbrainz"
-                            )
+                    val existing = db.getArtistMeta(artistName)
+                    val (genre, country, hadError) = resolveArtistMeta(
+                        clean,
+                        existing?.genre.orEmpty(),
+                        existing?.country.orEmpty()
+                    )
+                    val gainedNew = (genre.isNotBlank() && genre != existing?.genre) ||
+                        (country.isNotBlank() && country != existing?.country)
+                    if (genre.isNotBlank() || country.isNotBlank()) {
+                        db.saveAutoArtistMeta(
+                            artist = artistName,
+                            genre = genre,
+                            country = country,
+                            language = "",
+                            source = "mb_itunes"
+                        )
+                        if (gainedNew) {
                             updated++
+                            if (onArtistUpdated != null) main.post { onArtistUpdated() }
                         }
-                        MbLookup.NotFound -> {
-                            db.saveAutoArtistMeta(artistName, "", "", "", source = "musicbrainz_miss")
-                        }
-                        MbLookup.Error -> {
-                            // Do not persist a 7-day miss on transient network/rate-limit errors.
-                        }
+                    } else if (!hadError) {
+                        db.saveAutoArtistMeta(artistName, "", "", "", source = "mb_itunes_miss")
                     }
                     if (onProgress != null) main.post { onProgress(idx + 1, total, artistName) }
                 }
@@ -246,6 +438,69 @@ object MusicMetadataEnricher {
             }
         }
         return true
+    }
+
+    private fun resolveArtistMeta(
+        cleanArtist: String,
+        existingGenre: String,
+        existingCountry: String
+    ): Triple<String, String, Boolean> {
+        var genre = existingGenre.trim()
+        var country = existingCountry.trim().uppercase(Locale.US)
+        var hadError = false
+
+        if (country.isBlank() || genre.isBlank()) {
+            when (val mb = queryMusicBrainz(cleanArtist)) {
+                is MbLookup.Found -> {
+                    if (genre.isBlank() && mb.genre.isNotBlank()) genre = mb.genre
+                    if (country.isBlank() && mb.country.isNotBlank()) country = mb.country
+                }
+                MbLookup.NotFound -> {}
+                MbLookup.Error -> hadError = true
+            }
+        }
+
+        // Fast, reliable genre fallback via iTunes Search API when MusicBrainz lacks genre tags.
+        if (genre.isBlank()) {
+            val itunesGenre = queryItunesGenre(cleanArtist)
+            if (!itunesGenre.isNullOrBlank()) genre = itunesGenre
+        }
+        return Triple(genre, country, hadError)
+    }
+
+    private fun queryItunesGenre(artist: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val q = URLEncoder.encode(artist, "UTF-8")
+            val url = URL("https://itunes.apple.com/search?term=$q&media=music&entity=song&limit=5")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Coverwall/1.0")
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = JSONObject(body).optJSONArray("results") ?: return null
+            val wanted = normAlpha(artist)
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val name = normAlpha(item.optString("artistName", ""))
+                val rawGenre = item.optString("primaryGenreName", "").trim()
+                if (rawGenre.isBlank()) continue
+                if (name == wanted || name.contains(wanted) || wanted.contains(name)) {
+                    val norm = normalizeGenre(rawGenre)
+                    if (norm.isNotBlank() && !norm.equals("Music", ignoreCase = true)) {
+                        return norm
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun primaryArtist(raw: String): String {
@@ -273,7 +528,7 @@ object MusicMetadataEnricher {
         return try {
             throttle()
             val q = URLEncoder.encode("artist:\"$artist\"", "UTF-8")
-            val url = URL("https://musicbrainz.org/ws/2/artist/?query=$q&fmt=json&limit=3")
+            val url = URL("https://musicbrainz.org/ws/2/artist/?query=$q&fmt=json&limit=5")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
@@ -290,49 +545,56 @@ object MusicMetadataEnricher {
             val artists = root.optJSONArray("artists") ?: return MbLookup.NotFound
             if (artists.length() == 0) return MbLookup.NotFound
 
-            val target = artist.lowercase(Locale.US)
-            var best: JSONObject? = null
+            val target = normAlpha(artist)
+            var country = ""
+            var bestGenre = ""
+            var bestCount = -1
+
+            // Merge country & genre across matching exact/high-score records instead of stopping at the first.
             for (i in 0 until artists.length()) {
                 val cand = artists.optJSONObject(i) ?: continue
                 val score = cand.optInt("score", 0)
-                val name = cand.optString("name", "").lowercase(Locale.US)
-                if (name == target && score >= 80) {
-                    best = cand
-                    break
-                }
-                if (best == null && score >= 85) {
-                    best = cand
-                }
-            }
-            if (best == null) return MbLookup.NotFound
+                val nameNorm = normAlpha(cand.optString("name", ""))
+                val strongMatch = (nameNorm == target && score >= 75) || score >= 92
+                if (!strongMatch) continue
 
-            var country = best.optString("country", "").trim().uppercase(Locale.US)
-            if (country.length != 2) {
-                val areaName = best.optJSONObject("area")?.optString("name", "") ?: ""
-                val beginAreaName = best.optJSONObject("begin-area")?.optString("name", "") ?: ""
-                country = WorldMapData.guessCodeFromAreaName(areaName)
-                    ?: WorldMapData.guessCodeFromAreaName(beginAreaName)
-                    ?: ""
-            }
+                if (country.isBlank()) {
+                    var c = cand.optString("country", "").trim().uppercase(Locale.US)
+                    if (c.length != 2) {
+                        val areaObj = cand.optJSONObject("area")
+                        val isoArr = areaObj?.optJSONArray("iso-3166-1-codes")
+                        if (isoArr != null && isoArr.length() > 0) {
+                            val iso = isoArr.optString(0, "").trim().uppercase(Locale.US)
+                            if (iso.length == 2) c = iso
+                        }
+                    }
+                    if (c.length != 2) {
+                        val areaName = cand.optJSONObject("area")?.optString("name", "") ?: ""
+                        val beginAreaName = cand.optJSONObject("begin-area")?.optString("name", "") ?: ""
+                        c = WorldMapData.guessCodeFromAreaName(areaName)
+                            ?: WorldMapData.guessCodeFromAreaName(beginAreaName)
+                            ?: ""
+                    }
+                    if (c.length == 2) country = c
+                }
 
-            var bestGenre = ""
-            var bestCount = -1
-            val tags = best.optJSONArray("tags")
-            if (tags != null) {
-                for (i in 0 until tags.length()) {
-                    val t = tags.optJSONObject(i) ?: continue
-                    val rawName = t.optString("name", "").trim()
-                    val lower = rawName.lowercase(Locale.US)
-                    val count = t.optInt("count", 0)
-                    if (rawName.length in 2..28 &&
-                        lower !in NOISE_TAGS &&
-                        !lower.all { it.isDigit() } &&
-                        count > bestCount
-                    ) {
-                        val norm = normalizeGenre(rawName)
-                        if (norm.isNotBlank()) {
-                            bestCount = count
-                            bestGenre = norm
+                val tags = cand.optJSONArray("tags")
+                if (tags != null) {
+                    for (j in 0 until tags.length()) {
+                        val t = tags.optJSONObject(j) ?: continue
+                        val rawName = t.optString("name", "").trim()
+                        val lower = rawName.lowercase(Locale.US)
+                        val count = t.optInt("count", 0)
+                        if (rawName.length in 2..28 &&
+                            lower !in NOISE_TAGS &&
+                            !lower.all { it.isDigit() } &&
+                            count > bestCount
+                        ) {
+                            val norm = normalizeGenre(rawName)
+                            if (norm.isNotBlank()) {
+                                bestCount = count
+                                bestGenre = norm
+                            }
                         }
                     }
                 }
