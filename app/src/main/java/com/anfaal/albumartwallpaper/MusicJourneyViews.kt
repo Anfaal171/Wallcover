@@ -1009,3 +1009,233 @@ class ArtistAvatarView(
         return 0.299f * r + 0.587f * g + 0.114f * b
     }
 }
+
+class ArtistPillBannerView(
+    context: Context,
+    initialPalette: JourneyPalette,
+    private val rank: Int,
+    private val artistName: String,
+    private val subtitle: String,
+    private val imageOnRight: Boolean
+) : View(context) {
+
+    var palette: JourneyPalette = initialPalette
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var artwork: Bitmap? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pillRect = RectF()
+    private val shadowRect = RectF()
+    private val imgDst = RectF()
+    private val imgSrc = android.graphics.Rect()
+    private val clipPath = Path()
+
+    private val condensedFont: Typeface = try {
+        Typeface.createFromAsset(context.assets, "fonts/Anton-Regular.ttf")
+    } catch (_: Exception) {
+        try {
+            Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+        } catch (_: Exception) {
+            Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        }
+    }
+
+    private val subFont: Typeface = try {
+        Typeface.createFromAsset(context.assets, "fonts/Poppins-Medium.ttf")
+    } catch (_: Exception) {
+        Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+
+    private fun initials(): String {
+        val parts = artistName.trim().split(' ').filter { it.isNotBlank() }
+        return when {
+            parts.isEmpty() -> "?"
+            parts.size == 1 -> parts[0].take(2).uppercase()
+            else -> "${parts[0].first()}${parts[1].first()}".uppercase()
+        }
+    }
+
+    private fun luma(color: Int): Float {
+        val r = ((color shr 16) and 255) / 255f
+        val g = ((color shr 8) and 255) / 255f
+        val b = (color and 255) / 255f
+        return 0.299f * r + 0.587f * g + 0.114f * b
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val shadowOffset = 2.5f * d
+        val strokeW = 1.6f * d
+        val pad = strokeW / 2f + 0.5f * d
+        val pillH = h - shadowOffset - pad * 2f
+        if (pillH <= 0f) return
+        val radius = pillH / 2f
+
+        pillRect.set(pad, pad, w - pad, pad + pillH)
+        shadowRect.set(pad, pad + shadowOffset, w - pad, pad + pillH + shadowOffset)
+
+        // Bright, high-contrast Starting Five stadium pill tinted subtly by the active album theme.
+        val pillBg = if (palette.dark) {
+            mixArgb(palette.text, 0xFFF7F4F0.toInt(), 0.72f)
+        } else {
+            mixArgb(palette.cardFill, 0xFFFFFFFF.toInt(), 0.72f)
+        }
+        val inkColor = 0xFF14161A.toInt()
+        val subColor = 0xFF4F545E.toInt()
+        val rankColor = if (luma(palette.accent) > 0.62f) {
+            mixArgb(palette.accent, 0xFF14161A.toInt(), 0.45f)
+        } else {
+            palette.accent
+        }
+
+        // Subtle hard offset shadow matching Coverwall's neo-brutalist aesthetic.
+        fillPaint.color = palette.shadow
+        canvas.drawRoundRect(shadowRect, radius, radius, fillPaint)
+
+        // Clip artwork & fade smoothly inside the stadium pill.
+        val save = canvas.save()
+        clipPath.reset()
+        clipPath.addRoundRect(pillRect, radius, radius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+
+        fillPaint.color = pillBg
+        canvas.drawRect(pillRect, fillPaint)
+
+        val imgWidth = (pillRect.width() * 0.47f).coerceAtLeast(pillH * 1.15f)
+        val imgLeft = if (imageOnRight) pillRect.right - imgWidth else pillRect.left
+        val imgRight = imgLeft + imgWidth
+        imgDst.set(imgLeft, pillRect.top, imgRight, pillRect.bottom)
+
+        val bmp = artwork
+        if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0) {
+            // Portrait-weighted crop (top bias so heads & faces sit in the pill sweet spot).
+            val dstRatio = imgDst.width() / imgDst.height()
+            val srcRatio = bmp.width.toFloat() / bmp.height.toFloat()
+            val srcW: Int
+            val srcH: Int
+            val srcL: Int
+            val srcT: Int
+            if (srcRatio > dstRatio) {
+                srcH = bmp.height
+                srcW = (bmp.height * dstRatio).toInt().coerceIn(1, bmp.width)
+                srcL = ((bmp.width - srcW) / 2f).toInt()
+                srcT = 0
+            } else {
+                srcW = bmp.width
+                srcH = (bmp.width / dstRatio).toInt().coerceIn(1, bmp.height)
+                srcL = 0
+                srcT = ((bmp.height - srcH) * 0.22f).toInt().coerceIn(0, (bmp.height - srcH).coerceAtLeast(0))
+            }
+            imgSrc.set(srcL, srcT, srcL + srcW, srcT + srcH)
+            canvas.drawBitmap(bmp, imgSrc, imgDst, imgPaint)
+        } else {
+            // Tasteful accent-tinted fallback with bold initials on the portrait side.
+            fillPaint.color = palette.chartColors[(rank - 1) % palette.chartColors.size]
+            canvas.drawRect(imgDst, fillPaint)
+            textPaint.typeface = condensedFont
+            textPaint.textSize = pillH * 0.42f
+            textPaint.color = if (luma(fillPaint.color) > 0.56f) 0xFF14161A.toInt() else 0xFFFFFFFF.toInt()
+            textPaint.textAlign = Paint.Align.CENTER
+            val fCx = if (imageOnRight) imgDst.centerX() + pillH * 0.08f else imgDst.centerX() - pillH * 0.08f
+            canvas.drawText(initials(), fCx, pillRect.centerY() + textPaint.textSize * 0.36f, textPaint)
+        }
+
+        // Smooth poster-style horizontal fade melting the portrait cleanly into the pill surface.
+        val transparentBg = pillBg and 0x00FFFFFF
+        fadePaint.shader = if (imageOnRight) {
+            android.graphics.LinearGradient(
+                imgLeft, 0f, imgLeft + imgWidth * 0.42f, 0f,
+                intArrayOf(pillBg, (pillBg and 0x00FFFFFF) or 0xCC000000.toInt(), transparentBg),
+                floatArrayOf(0f, 0.38f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        } else {
+            android.graphics.LinearGradient(
+                imgRight, 0f, imgRight - imgWidth * 0.42f, 0f,
+                intArrayOf(pillBg, (pillBg and 0x00FFFFFF) or 0xCC000000.toInt(), transparentBg),
+                floatArrayOf(0f, 0.38f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(imgDst, fadePaint)
+        fadePaint.shader = null
+
+        canvas.restoreToCount(save)
+
+        // Crisp pill outline border matching Coverwall cards.
+        strokePaint.color = palette.stroke
+        strokePaint.strokeWidth = strokeW
+        canvas.drawRoundRect(pillRect, radius, radius, strokePaint)
+
+        // Text side layout: UPPERCASE NAME / RANK + compact real metadata subtitle.
+        val textPad = 20f * d
+        val maxTextW = (pillRect.width() - imgWidth - textPad * 0.85f).coerceAtLeast(60f * d)
+        val anchorX = if (imageOnRight) pillRect.left + textPad else pillRect.right - textPad
+        val rankStr = " / $rank"
+        val rawName = artistName.trim().uppercase()
+
+        textPaint.typeface = condensedFont
+        textPaint.letterSpacing = 0.03f
+        var mainSize = 15.5f * d
+        textPaint.textSize = mainSize
+        var displayName = rawName
+        val minSize = 11.5f * d
+        while (textPaint.measureText(displayName + rankStr) > maxTextW && mainSize > minSize) {
+            mainSize -= 0.7f * d
+            textPaint.textSize = mainSize
+        }
+        if (textPaint.measureText(displayName + rankStr) > maxTextW) {
+            var cut = displayName.length
+            while (cut > 3 && textPaint.measureText(displayName.take(cut) + "…" + rankStr) > maxTextW) {
+                cut--
+            }
+            displayName = displayName.take(cut).trimEnd() + "…"
+        }
+
+        val nameW = textPaint.measureText(displayName)
+        val rankW = textPaint.measureText(rankStr)
+        val totalW = nameW + rankW
+        val baselineY = if (subtitle.isNotBlank()) {
+            pillRect.centerY() + mainSize * 0.14f
+        } else {
+            pillRect.centerY() + mainSize * 0.36f
+        }
+
+        textPaint.textAlign = Paint.Align.LEFT
+        val drawStartX = if (imageOnRight) anchorX else anchorX - totalW
+        textPaint.color = inkColor
+        canvas.drawText(displayName, drawStartX, baselineY, textPaint)
+        textPaint.color = rankColor
+        canvas.drawText(rankStr, drawStartX + nameW, baselineY, textPaint)
+
+        if (subtitle.isNotBlank()) {
+            subPaint.typeface = subFont
+            subPaint.textSize = 9.5f * d
+            subPaint.color = subColor
+            subPaint.textAlign = if (imageOnRight) Paint.Align.LEFT else Paint.Align.RIGHT
+            var subText = subtitle
+            if (subPaint.measureText(subText) > maxTextW) {
+                var cut = subText.length
+                while (cut > 3 && subPaint.measureText(subText.take(cut) + "…") > maxTextW) cut--
+                subText = subText.take(cut).trimEnd() + "…"
+            }
+            canvas.drawText(subText, anchorX, baselineY + 13.5f * d, subPaint)
+        }
+    }
+}

@@ -151,14 +151,27 @@ class MusicJourneyScreen(
     }
 
     private fun refreshArtistAvatars(root: View) {
-        if (root is ArtistAvatarView) {
-            val artist = root.tag as? ArtistStat
-            if (artist != null && root.artwork == null) {
-                loadArtistArtworkAsync(artist.name, root, artist.latestAlbum)
+        when (root) {
+            is ArtistPillBannerView -> {
+                val artist = root.tag as? ArtistStat
+                if (artist != null && root.artwork == null) {
+                    loadArtistArtworkAsync(artist.name, artist.latestAlbum) { bmp ->
+                        root.artwork = bmp
+                    }
+                }
             }
-        } else if (root is android.view.ViewGroup) {
-            for (i in 0 until root.childCount) {
-                refreshArtistAvatars(root.getChildAt(i))
+            is ArtistAvatarView -> {
+                val artist = root.tag as? ArtistStat
+                if (artist != null && root.artwork == null) {
+                    loadArtistArtworkAsync(artist.name, artist.latestAlbum) { bmp ->
+                        root.artwork = bmp
+                    }
+                }
+            }
+            is android.view.ViewGroup -> {
+                for (i in 0 until root.childCount) {
+                    refreshArtistAvatars(root.getChildAt(i))
+                }
             }
         }
     }
@@ -170,6 +183,7 @@ class MusicJourneyScreen(
             is TopLanguagesBarView -> root.palette = jp
             is ListeningTimelineView -> root.palette = jp
             is ArtistAvatarView -> root.palette = jp
+            is ArtistPillBannerView -> root.palette = jp
             is PixelHeadphonesView -> root.palette = jp
             is JourneyIconView -> root.palette = jp
             is PixelFooterHillsView -> root.palette = jp
@@ -722,8 +736,7 @@ class MusicJourneyScreen(
 
         card.addView(cardHeader(JourneyIconKind.STAR, "YOUR TOP ARTISTS", jp, viewAllBtn), ui.mw(0, 10))
 
-        val artistNameTvs = ArrayList<TextView>()
-        val artistMetaTvs = ArrayList<TextView>()
+        val emptyTvs = ArrayList<TextView>()
         if (data.topArtists.isEmpty()) {
             val emptyTv = TextView(act).apply {
                 text = "Your most-played artists will appear here once you listen."
@@ -732,63 +745,44 @@ class MusicJourneyScreen(
                 gravity = Gravity.CENTER
                 setPadding(ui.dp(8), ui.dp(14), ui.dp(8), ui.dp(14))
             }
-            artistNameTvs.add(emptyTv)
+            emptyTvs.add(emptyTv)
             card.addView(emptyTv)
         } else {
-            val row = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.TOP
+            val stack = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
             }
             val slots = data.topArtists.take(5)
             slots.forEachIndexed { idx, artist ->
-                val col = LinearLayout(act).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    isClickable = true; isFocusable = true
-                    setOnClickListener { showEditArtistDialog(artist) }
-                }.also { ui.pressFeedback(it, pressDepthDp = 2) }
-
-                val avatar = ArtistAvatarView(act, jp, jp.chartColors[idx % jp.chartColors.size], artist.name).apply {
-                    tag = artist
-                }
-                loadArtistArtworkAsync(artist.name, avatar, artist.latestAlbum)
-                col.addView(avatar, LinearLayout.LayoutParams(ui.dp(50), ui.dp(50)))
-
-                val nameTv = TextView(act).apply {
-                    text = artist.name
-                    textSize = 9f
-                    typeface = ui.font(true)
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(ui.dp(2), ui.dp(5), ui.dp(2), 0)
-                }
-                artistNameTvs.add(nameTv)
-                col.addView(nameTv, ui.mw())
-
-                val metaLine = listOfNotNull(
+                val metaParts = listOfNotNull(
                     artist.country.ifBlank { null },
-                    artist.genre.ifBlank { null }
-                ).joinToString(" · ").ifBlank { "Tap to tag" }
-                val metaTv = TextView(act).apply {
-                    text = metaLine
-                    textSize = 7.5f
-                    typeface = ui.font(false)
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(ui.dp(1), ui.dp(1), ui.dp(1), 0)
+                    artist.genre.ifBlank { null },
+                    "${artist.plays} ${if (artist.plays == 1) "play" else "plays"}"
+                )
+                val pill = ArtistPillBannerView(
+                    context = act,
+                    initialPalette = jp,
+                    rank = idx + 1,
+                    artistName = artist.name,
+                    subtitle = metaParts.joinToString(" · "),
+                    imageOnRight = (idx % 2 == 0)
+                ).apply {
+                    tag = artist
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showEditArtistDialog(artist) }
                 }
-                artistMetaTvs.add(metaTv)
-                col.addView(metaTv, ui.mw())
-
-                row.addView(col, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+                ui.pressFeedback(pill, pressDepthDp = 2)
+                loadArtistArtworkAsync(artist.name, artist.latestAlbum) { bmp ->
+                    pill.artwork = bmp
+                }
+                stack.addView(
+                    pill,
+                    LinearLayout.LayoutParams(ui.MATCH, ui.dp(68)).apply {
+                        bottomMargin = if (idx == slots.lastIndex) 0 else ui.dp(8)
+                    }
+                )
             }
-            // Keep neat 5-slot symmetry when fewer than 5 artists exist.
-            repeat((5 - slots.size).coerceAtLeast(0)) {
-                row.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
-            }
-            card.addView(row, ui.mw())
+            card.addView(stack, ui.mw())
         }
 
         binder.bind { p ->
@@ -796,8 +790,7 @@ class MusicJourneyScreen(
             card.background = cardBg(j, 14, 4)
             viewAllBtn.setTextColor(j.text)
             viewAllBtn.background = pillDrawable(j.cardInner, j.stroke, 999, 1.2f)
-            artistNameTvs.forEach { it.setTextColor(j.text) }
-            artistMetaTvs.forEach { it.setTextColor(j.textDim) }
+            emptyTvs.forEach { it.setTextColor(j.textDim) }
         }
         return card
     }
@@ -1144,17 +1137,17 @@ class MusicJourneyScreen(
             .show()
     }
 
-    private fun loadArtistArtworkAsync(artistName: String, target: ArtistAvatarView, latestAlbum: String = "") {
+    private fun loadArtistArtworkAsync(artistName: String, latestAlbum: String = "", onBitmap: (Bitmap) -> Unit) {
         val key = artistName.trim().lowercase(Locale.US)
         val cached = artCache[key]
         if (cached != null && !cached.isRecycled) {
-            target.artwork = cached
+            onBitmap(cached)
             return
         }
         val now = ArtState.now
         if (now.art != null && now.artist.trim().equals(artistName.trim(), ignoreCase = true)) {
             artCache[key] = now.art
-            target.artwork = now.art
+            onBitmap(now.art)
             return
         }
         if (artIo.isShutdown) return
@@ -1164,10 +1157,10 @@ class MusicJourneyScreen(
         if (localFile != null && localFile.isFile) {
             try {
                 artIo.execute {
-                    val found = decodeSmall(localFile, 180)
+                    val found = decodeSmall(localFile, 320)
                     if (found != null) {
                         artCache[key] = found
-                        if (alive) main.post { target.artwork = found }
+                        if (alive) main.post { onBitmap(found) }
                     }
                 }
             } catch (_: Exception) {
@@ -1179,10 +1172,10 @@ class MusicJourneyScreen(
             if (!alive || artIo.isShutdown) return@fetchArtistImageAsync
             try {
                 artIo.execute {
-                    val bmp = decodeSmall(downloaded, 180)
+                    val bmp = decodeSmall(downloaded, 320)
                     if (bmp != null) {
                         artCache[key] = bmp
-                        if (alive) main.post { target.artwork = bmp }
+                        if (alive) main.post { onBitmap(bmp) }
                     }
                 }
             } catch (_: Exception) {
