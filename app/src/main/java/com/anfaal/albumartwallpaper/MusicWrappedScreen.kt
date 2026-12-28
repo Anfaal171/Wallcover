@@ -2,6 +2,8 @@ package com.anfaal.albumartwallpaper
 
 import android.app.Activity
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,9 +11,11 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 private data class WrappedPeriod(val label: String, val start: Long, val end: Long, val buckets: List<Pair<String, Long>>)
 private data class WrappedStats(
@@ -24,6 +28,11 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     private val binder = ThemeBinder()
     private val ui = ThemedUi(act, binder)
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val artIo = Executors.newSingleThreadExecutor()
+    private val artCache = HashMap<String, Bitmap>()
+    @Volatile private var vaultArtMap: Map<String, File> = emptyMap()
+    private var vaultIndexed = false
+    private var alive = true
     private var scroll: ScrollView? = null
     private var refreshTask: Runnable? = null
     private var selected = 0
@@ -34,9 +43,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         heroAnimators.clear()
     }
 
-    override fun attach() { binder.attach(); startRefresh() }
+    override fun attach() { alive = true; binder.attach(); startRefresh() }
     override fun detach() { cancelHeroAnimations(); stopRefresh(); binder.detach() }
-    override fun stop() = detach()
+    override fun stop() {
+        alive = false
+        detach()
+        if (!artIo.isShutdown) artIo.shutdownNow()
+    }
 
     override fun view(): View {
         val page = ScrollView(act).apply {
@@ -352,7 +365,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         body.addView(chartPanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, ui.WRAP
         ).apply { bottomMargin = ui.dp(8) })
-        addRankings(body, "Top artists", data.artists)
+        addTopArtistPills(body, data.artists)
         addRankings(body, "Top albums", data.albums)
         addRankings(body, "Top genres", data.genres)
         if (data.plays == 0) body.addView(ui.label(
@@ -360,6 +373,132 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             13f, Role.DIM
         ).apply { setPadding(0, ui.dp(18), 0, 0) })
         return body
+    }
+
+    private fun ensureVaultIndexAsync(onIndexed: () -> Unit) {
+        if (vaultIndexed || artIo.isShutdown) return
+        vaultIndexed = true
+        try {
+            artIo.execute {
+                val map = HashMap<String, File>()
+                try {
+                    for (item in WallpaperVault.list(act)) {
+                        val k = item.artist.trim().lowercase(Locale.US)
+                        if (k.isNotEmpty() && !map.containsKey(k) && item.image.isFile) {
+                            map[k] = item.image
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                vaultArtMap = map
+                if (alive && map.isNotEmpty()) handler.post { onIndexed() }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadArtistArtAsync(artistName: String, onBitmap: (Bitmap) -> Unit) {
+        val key = artistName.trim().lowercase(Locale.US)
+        val cached = artCache[key]
+        if (cached != null && !cached.isRecycled) {
+            onBitmap(cached)
+            return
+        }
+        val now = ArtState.now
+        if (now.art != null && now.artist.trim().equals(artistName.trim(), ignoreCase = true)) {
+            artCache[key] = now.art
+            onBitmap(now.art)
+            return
+        }
+        if (artIo.isShutdown) return
+        val localFile = MusicMetadataEnricher.getCachedArtistImageFile(act, artistName) ?: vaultArtMap[key]
+        if (localFile != null && localFile.isFile) {
+            try {
+                artIo.execute {
+                    val bmp = decodeSmall(localFile, 320)
+                    if (bmp != null) {
+                        artCache[key] = bmp
+                        if (alive) handler.post { onBitmap(bmp) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            return
+        }
+        MusicMetadataEnricher.fetchArtistImageAsync(act, artistName) { downloaded ->
+            if (!alive || artIo.isShutdown) return@fetchArtistImageAsync
+            try {
+                artIo.execute {
+                    val bmp = decodeSmall(downloaded, 320)
+                    if (bmp != null) {
+                        artCache[key] = bmp
+                        if (alive) handler.post { onBitmap(bmp) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun decodeSmall(file: File, targetPx: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > targetPx * 2 || bounds.outHeight / sample > targetPx * 2) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun addTopArtistPills(root: LinearLayout, rows: List<Pair<String, Int>>) {
+        addSectionHeading(root, "02", "TOP ARTISTS", 22)
+        if (rows.isEmpty()) {
+            root.addView(ui.label("NOT ENOUGH DATA YET.", 11f, Role.DIM, true).apply {
+                typeface = ui.font(true)
+                setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4))
+            })
+            return
+        }
+        val db = ListeningDatabase(act)
+        val initPalette = JourneyPalette.from(ThemeManager.shown)
+        val pills = ArrayList<Pair<String, ArtistPillBannerView>>()
+        rows.take(5).forEachIndexed { index, row ->
+            val meta = db.getArtistMeta(row.first)
+            val subtitleParts = listOfNotNull(
+                meta?.country?.takeIf { it.isNotBlank() },
+                meta?.genre?.takeIf { it.isNotBlank() }?.let { MusicMetadataEnricher.normalizeGenre(it) },
+                "${row.second} ${if (row.second == 1) "play" else "plays"}"
+            )
+            val pill = ArtistPillBannerView(
+                context = act,
+                initialPalette = initPalette,
+                rank = index + 1,
+                artistName = row.first,
+                subtitle = subtitleParts.joinToString(" · "),
+                imageOnRight = (index % 2 == 0)
+            )
+            binder.bind { p -> pill.palette = JourneyPalette.from(p) }
+            loadArtistArtAsync(row.first) { bmp -> pill.artwork = bmp }
+            pills.add(row.first to pill)
+            root.addView(
+                pill,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(68)).apply {
+                    bottomMargin = ui.dp(8)
+                }
+            )
+        }
+        ensureVaultIndexAsync {
+            pills.forEach { (artistName, view) ->
+                if (view.artwork == null) {
+                    loadArtistArtAsync(artistName) { bmp -> view.artwork = bmp }
+                }
+            }
+        }
     }
 
     private fun addSectionHeading(root: LinearLayout, number: String, title: String, top: Int) {
