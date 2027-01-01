@@ -14,13 +14,40 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-private data class WrappedPeriod(val label: String, val start: Long, val end: Long, val buckets: List<Pair<String, Long>>)
+private data class WrappedPeriod(
+    val label: String,
+    val title: String,
+    val shortTitle: String,
+    val rangeText: String,
+    val start: Long,
+    val end: Long,
+    val offset: Int,
+    val buckets: List<Pair<String, Pair<Long, Long>>>
+)
 private data class TopSongStat(val title: String, val artist: String, val album: String, val plays: Int)
+private data class PeriodComparison(
+    val label: String,
+    val plays: Int,
+    val durationMs: Long,
+    val topArtist: String?
+)
+private data class MonthArchiveEntry(
+    val offset: Int,
+    val label: String,
+    val plays: Int,
+    val durationMs: Long
+)
 private data class WrappedStats(
-    val plays: Int, val duration: Long,
-    val artists: List<Pair<String, Int>>, val albums: List<Pair<String, Int>>,
-    val genres: List<Pair<String, Int>>, val bucketMinutes: List<Pair<String, Long>>,
-    val topSongs: List<TopSongStat>
+    val plays: Int,
+    val duration: Long,
+    val artists: List<Pair<String, Int>>,
+    val albums: List<Pair<String, Int>>,
+    val genres: List<Pair<String, Int>>,
+    val bucketMinutes: List<Pair<String, Long>>,
+    val topSongs: List<TopSongStat>,
+    val comparison: PeriodComparison?,
+    val canGoBack: Boolean,
+    val monthArchive: List<MonthArchiveEntry>
 )
 
 class MusicWrappedScreen(private val act: Activity, private val onClose: () -> Unit) : SubScreen {
@@ -37,6 +64,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     private var scroll: ScrollView? = null
     private var refreshTask: Runnable? = null
     private var selected = 0
+    private var offset = 0
     private val heroAnimators = mutableListOf<android.animation.ValueAnimator>()
 
     private fun cancelHeroAnimations() {
@@ -65,53 +93,112 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         return page
     }
 
-    private fun periods(): List<WrappedPeriod> {
-        val now = System.currentTimeMillis()
-        fun floor(calendar: java.util.Calendar) {
-            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-            calendar.set(java.util.Calendar.MINUTE, 0)
-            calendar.set(java.util.Calendar.SECOND, 0)
-            calendar.set(java.util.Calendar.MILLISECOND, 0)
-        }
-        val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; floor(this) }
-        val weekStart = java.util.Calendar.getInstance().apply {
+    private fun floorDay(calendar: java.util.Calendar) {
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+    }
+
+    private fun buildPeriod(tabIndex: Int, periodOffset: Int, now: Long = System.currentTimeMillis()): WrappedPeriod {
+        val safeOffset = periodOffset.coerceAtMost(0)
+        val locale = Locale.getDefault()
+        val startCal = java.util.Calendar.getInstance().apply {
             timeInMillis = now
-            floor(this)
-            set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek)
+            floorDay(this)
         }
-        val monthStart = java.util.Calendar.getInstance().apply {
-            timeInMillis = now
-            floor(this)
-            set(java.util.Calendar.DAY_OF_MONTH, 1)
-        }
-        fun make(index: Int, anchor: java.util.Calendar, count: Int, pattern: String): WrappedPeriod {
-            val buckets = (0 until count).map { n ->
-                val bucket = (anchor.clone() as java.util.Calendar)
-                when (index) {
-                    0 -> bucket.add(java.util.Calendar.DAY_OF_YEAR, n - count + 1)
-                    1 -> bucket.add(java.util.Calendar.WEEK_OF_YEAR, n - count + 1)
-                    else -> bucket.add(java.util.Calendar.MONTH, n - count + 1)
+        val endCal = java.util.Calendar.getInstance()
+        val label: String
+        val title: String
+        val shortTitle: String
+        val rangeText: String
+        val buckets = ArrayList<Pair<String, Pair<Long, Long>>>()
+
+        when (tabIndex) {
+            0 -> {
+                startCal.add(java.util.Calendar.DAY_OF_YEAR, safeOffset)
+                endCal.timeInMillis = startCal.timeInMillis
+                endCal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                val endMs = if (safeOffset == 0) now else endCal.timeInMillis
+                label = "DAILY"
+                title = when (safeOffset) {
+                    0 -> "TODAY"
+                    -1 -> "YESTERDAY"
+                    else -> SimpleDateFormat("EEE, d MMM yyyy", locale).format(Date(startCal.timeInMillis)).uppercase(locale)
                 }
-                SimpleDateFormat(pattern, Locale.getDefault()).format(Date(bucket.timeInMillis)) to bucket.timeInMillis
+                shortTitle = SimpleDateFormat("d MMM", locale).format(Date(startCal.timeInMillis))
+                rangeText = SimpleDateFormat("d MMM yyyy", locale).format(Date(startCal.timeInMillis))
+                val hourLabels = listOf("12am", "4am", "8am", "12pm", "4pm", "8pm")
+                for (i in 0 until 6) {
+                    val bStart = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.HOUR_OF_DAY, i * 4) }.timeInMillis
+                    val bEnd = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.HOUR_OF_DAY, (i + 1) * 4) }.timeInMillis
+                    buckets.add(hourLabels[i] to (bStart to minOf(bEnd, endMs)))
+                }
+                return WrappedPeriod(label, title, shortTitle, rangeText, startCal.timeInMillis, endMs, safeOffset, buckets)
             }
-            val start = when (index) {
-                0 -> dayStart.timeInMillis
-                1 -> weekStart.timeInMillis
-                else -> monthStart.timeInMillis
+
+            1 -> {
+                startCal.set(java.util.Calendar.DAY_OF_WEEK, startCal.firstDayOfWeek)
+                startCal.add(java.util.Calendar.WEEK_OF_YEAR, safeOffset)
+                endCal.timeInMillis = startCal.timeInMillis
+                endCal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
+                val endMs = if (safeOffset == 0) now else endCal.timeInMillis
+                val displayEnd = (endCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.MILLISECOND, -1) }.timeInMillis
+                val cappedEnd = if (safeOffset == 0) now else displayEnd
+                label = "WEEKLY"
+                title = when (safeOffset) {
+                    0 -> "THIS WEEK"
+                    -1 -> "LAST WEEK"
+                    else -> "WEEK OF ${SimpleDateFormat("d MMM", locale).format(Date(startCal.timeInMillis)).uppercase(locale)}"
+                }
+                shortTitle = SimpleDateFormat("d MMM", locale).format(Date(startCal.timeInMillis))
+                rangeText = SimpleDateFormat("d MMM", locale).format(Date(startCal.timeInMillis)) +
+                    " – " + SimpleDateFormat("d MMM yyyy", locale).format(Date(cappedEnd))
+                val dayFmt = SimpleDateFormat("EEE", locale)
+                for (i in 0 until 7) {
+                    val bStart = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, i) }.timeInMillis
+                    val bEnd = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, i + 1) }.timeInMillis
+                    buckets.add(dayFmt.format(Date(bStart)) to (bStart to minOf(bEnd, endMs)))
+                }
+                return WrappedPeriod(label, title, shortTitle, rangeText, startCal.timeInMillis, endMs, safeOffset, buckets)
             }
-            return WrappedPeriod(listOf("DAILY", "WEEKLY", "MONTHLY")[index], start, now, buckets)
+
+            else -> {
+                startCal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+                startCal.add(java.util.Calendar.MONTH, safeOffset)
+                endCal.timeInMillis = startCal.timeInMillis
+                endCal.add(java.util.Calendar.MONTH, 1)
+                val endMs = if (safeOffset == 0) now else endCal.timeInMillis
+                val lastDayMs = (endCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.MILLISECOND, -1) }.timeInMillis
+                val cappedEnd = if (safeOffset == 0) now else lastDayMs
+                label = "MONTHLY"
+                title = SimpleDateFormat("MMMM yyyy", locale).format(Date(startCal.timeInMillis)).uppercase(locale)
+                shortTitle = SimpleDateFormat("MMM yyyy", locale).format(Date(startCal.timeInMillis))
+                rangeText = SimpleDateFormat("d MMM", locale).format(Date(startCal.timeInMillis)) +
+                    " · " + SimpleDateFormat("d MMM", locale).format(Date(cappedEnd))
+                val dayCount = startCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+                val dayFmt = SimpleDateFormat("d MMM", locale)
+                for (d in 0 until dayCount) {
+                    val bStart = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, d) }.timeInMillis
+                    val bEnd = (startCal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, d + 1) }.timeInMillis
+                    if (bStart > endMs) break
+                    buckets.add(dayFmt.format(Date(bStart)) to (bStart to minOf(bEnd, endMs)))
+                }
+                return WrappedPeriod(label, title, shortTitle, rangeText, startCal.timeInMillis, endMs, safeOffset, buckets)
+            }
         }
-        return listOf(
-            make(0, dayStart, 7, "EEE"),
-            make(1, weekStart, 8, "'Wk' w"),
-            make(2, monthStart, 6, "MMM")
-        )
+    }
+
+    private fun monthOffsetFromNow(year: Int, monthZeroBased: Int, now: Long): Int {
+        val cur = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        return (year - cur.get(java.util.Calendar.YEAR)) * 12 +
+            (monthZeroBased - cur.get(java.util.Calendar.MONTH))
     }
 
     private fun loadStats(period: WrappedPeriod): WrappedStats {
         val db = ListeningDatabase(act).readableDatabase
+        val now = System.currentTimeMillis()
         var plays = 0
-        var duration = 0L
         fun grouped(column: String): List<Pair<String, Int>> {
             val rows = ArrayList<Pair<String, Int>>()
             db.rawQuery(
@@ -124,6 +211,11 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             "SELECT COUNT(*) FROM sessions WHERE started_at >= ? AND started_at < ?",
             arrayOf(period.start.toString(), period.end.toString())
         ).use { if (it.moveToFirst()) plays = it.getInt(0) }
+
+        var earliestMs = 0L
+        db.rawQuery("SELECT MIN(started_at) FROM sessions WHERE started_at > 0", null).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) earliestMs = c.getLong(0)
+        }
 
         // Reconcile the session's cumulative duration with its playback segments.
         // Segments provide accurate time placement. The session row is the durable
@@ -140,11 +232,11 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             while (cursor.moveToNext()) {
                 val sessionId = cursor.getLong(0)
                 val start = cursor.getLong(1)
-                val duration = cursor.getLong(2).coerceAtLeast(0L)
-                if (duration <= 0L || start <= 0L) continue
+                val dur = cursor.getLong(2).coerceAtLeast(0L)
+                if (dur <= 0L || start <= 0L) continue
                 segmentsBySession.getOrPut(sessionId) { ArrayList() }
-                    .add(SessionSpan(start, start + duration))
-                segmentTotals[sessionId] = (segmentTotals[sessionId] ?: 0L) + duration
+                    .add(SessionSpan(start, start + dur))
+                segmentTotals[sessionId] = (segmentTotals[sessionId] ?: 0L) + dur
             }
         }
 
@@ -159,9 +251,6 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 val segments = segmentsBySession[id].orEmpty()
                 sessions.addAll(segments)
 
-                // Recover duration that was recorded in the original session row
-                // but never made it into segment history. This fallback is assigned
-                // from the original start time, and only the missing remainder is used.
                 val missing = (sessionDuration - (segmentTotals[id] ?: 0L)).coerceAtLeast(0L)
                 if (missing > 0L && sessionStart > 0L) {
                     sessions.add(SessionSpan(sessionStart, sessionStart + missing))
@@ -169,24 +258,16 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             }
         }
 
-        duration = sessions.sumOf { session ->
-            (minOf(session.end, period.end) - maxOf(session.start, period.start)).coerceAtLeast(0L)
+        fun overlapMs(start: Long, end: Long): Long =
+            if (end <= start) 0L else sessions.sumOf { s ->
+                (minOf(s.end, end) - maxOf(s.start, start)).coerceAtLeast(0L)
+            }
+
+        val duration = overlapMs(period.start, period.end)
+        val trend = period.buckets.map { (label, range) ->
+            label to (overlapMs(range.first, range.second) / 60000L)
         }
 
-        val trend = period.buckets.map { bucket ->
-            val cal = java.util.Calendar.getInstance().apply { timeInMillis = bucket.second }
-            when (selected) {
-                0 -> cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                1 -> cal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
-                else -> cal.add(java.util.Calendar.MONTH, 1)
-            }
-            val bucketEnd = minOf(cal.timeInMillis, period.end)
-            val bucketStart = maxOf(bucket.second, period.start)
-            val bucketDuration = sessions.sumOf { session ->
-                (minOf(session.end, bucketEnd) - maxOf(session.start, bucketStart)).coerceAtLeast(0L)
-            }
-            bucket.first to (bucketDuration / 60000L)
-        }
         val topSongs = ArrayList<TopSongStat>()
         db.rawQuery(
             "SELECT title, artist, album, COUNT(*) AS n, COALESCE(SUM(duration_ms), 0) AS total_ms " +
@@ -206,7 +287,79 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 )
             }
         }
-        return WrappedStats(plays, duration, grouped("artist"), grouped("album"), grouped("genre"), trend, topSongs)
+
+        // Previous period comparison (real SQLite totals for immediate preceding day/week/month)
+        val prevPeriod = buildPeriod(selected, period.offset - 1, now)
+        var prevPlays = 0
+        db.rawQuery(
+            "SELECT COUNT(*) FROM sessions WHERE started_at >= ? AND started_at < ?",
+            arrayOf(prevPeriod.start.toString(), prevPeriod.end.toString())
+        ).use { if (it.moveToFirst()) prevPlays = it.getInt(0) }
+        val prevDur = overlapMs(prevPeriod.start, prevPeriod.end)
+        var prevTopArtist: String? = null
+        db.rawQuery(
+            "SELECT artist, COUNT(*) AS n FROM sessions " +
+                "WHERE started_at >= ? AND started_at < ? AND TRIM(artist) != '' " +
+                "GROUP BY artist ORDER BY n DESC LIMIT 1",
+            arrayOf(prevPeriod.start.toString(), prevPeriod.end.toString())
+        ).use { if (it.moveToFirst()) prevTopArtist = it.getString(0) }
+        val comparison = if (prevPlays > 0 || prevDur > 0L) {
+            PeriodComparison(prevPeriod.shortTitle, prevPlays, prevDur, prevTopArtist)
+        } else {
+            null
+        }
+
+        val canGoBack = earliestMs > 0L && earliestMs < period.start
+
+        // Monthly archive list (only queried on Month tab so users can jump straight to any past month!)
+        val archive = ArrayList<MonthArchiveEntry>()
+        if (selected == 2) {
+            val cal = java.util.Calendar.getInstance()
+            val counts = HashMap<Long, Int>()
+            val monthStarts = LinkedHashSet<Long>()
+            db.rawQuery("SELECT started_at FROM sessions WHERE started_at > 0 ORDER BY started_at DESC", null).use { c ->
+                while (c.moveToNext()) {
+                    cal.timeInMillis = c.getLong(0)
+                    floorDay(cal)
+                    cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    val ms = cal.timeInMillis
+                    monthStarts.add(ms)
+                    counts[ms] = (counts[ms] ?: 0) + 1
+                }
+            }
+            val labelFmt = SimpleDateFormat("MMM ''yy", Locale.getDefault())
+            for (ms in monthStarts) {
+                cal.timeInMillis = ms
+                val mOff = monthOffsetFromNow(
+                    cal.get(java.util.Calendar.YEAR),
+                    cal.get(java.util.Calendar.MONTH),
+                    now
+                ).coerceAtMost(0)
+                val endCal = (cal.clone() as java.util.Calendar).apply { add(java.util.Calendar.MONTH, 1) }
+                val mEnd = if (mOff == 0) now else endCal.timeInMillis
+                archive.add(
+                    MonthArchiveEntry(
+                        offset = mOff,
+                        label = labelFmt.format(Date(ms)).uppercase(Locale.getDefault()),
+                        plays = counts[ms] ?: 0,
+                        durationMs = overlapMs(ms, mEnd)
+                    )
+                )
+            }
+        }
+
+        return WrappedStats(
+            plays,
+            duration,
+            grouped("artist"),
+            grouped("album"),
+            grouped("genre"),
+            trend,
+            topSongs,
+            comparison,
+            canGoBack,
+            archive
+        )
     }
 
     private fun pixelTypeface(): android.graphics.Typeface = try {
@@ -254,7 +407,13 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 // made the selected tab spill into the rail's bottom shadow.
                 setPadding(ui.dp(4), 0, ui.dp(4), 0)
                 ui.pressFeedback(this)
-                setOnClickListener { selected = index; refreshContent() }
+                setOnClickListener {
+                    if (selected != index || offset != 0) {
+                        selected = index
+                        offset = 0
+                        refreshContent()
+                    }
+                }
             }
             binder.bind { p ->
                 tab.setTextColor(if (selected == index) p.onAccent else p.text)
@@ -273,17 +432,92 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     }
 
     private fun renderPeriodData(animateData: Boolean): View {
-        val period = periods()[selected]
+        val period = buildPeriod(selected, offset)
         val data = loadStats(period)
         val body = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        val range = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(period.start)) +
-            " · " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(period.end))
-        body.addView(ui.label("${period.label} REPORT · $range", 10f, Role.ACCENT, true).apply {
-            letterSpacing = 0.10f; setPadding(ui.dp(2), ui.dp(18), 0, ui.dp(10))
+
+        // Period archive switcher: ‹  JANUARY 2027 / 1 Jan · 2 Jan  ›
+        val navRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(9))
+            ui.glassBg(this, 14, true)
+        }
+        fun navArrow(glyph: String, enabled: Boolean, onTap: () -> Unit): android.widget.TextView {
+            val tv = ui.label(glyph, 22f, if (enabled) Role.ACCENT else Role.DIM, true).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                alpha = if (enabled) 1f else 0.35f
+                isEnabled = enabled
+                isClickable = enabled
+                if (enabled) {
+                    ui.pressFeedback(this, pressDepthDp = 2)
+                    setOnClickListener { onTap() }
+                }
+            }
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                tv.background = ui.rounded(
+                    if (enabled) mixArgb(dc.cardFill, dc.accent, if (dc.dark) 0.22f else 0.14f) else dc.iconWellFill,
+                    9
+                )
+            }
+            return tv
+        }
+        navRow.addView(
+            navArrow("‹", data.canGoBack) { offset -= 1; refreshContent() },
+            LinearLayout.LayoutParams(ui.dp(38), ui.dp(36))
+        )
+        val centerCol = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(8), 0, ui.dp(8), 0)
+        }
+        centerCol.addView(ui.label(period.title, 10f, Role.TEXT, true).apply {
+            typeface = pixelTypeface()
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
+        centerCol.addView(ui.label(period.rangeText, 10f, Role.DIM, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.04f
+            setPadding(0, ui.dp(3), 0, 0)
+        })
+        navRow.addView(centerCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+        if (offset < 0) {
+            val nowPill = ui.label("NOW", 8.5f, Role.ACCENT, true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.06f
+                setPadding(ui.dp(7), ui.dp(6), ui.dp(7), ui.dp(6))
+                ui.pressFeedback(this, pressDepthDp = 2)
+                setOnClickListener { offset = 0; refreshContent() }
+            }
+            binder.bind { p ->
+                nowPill.setTextColor(p.onAccent)
+                nowPill.background = ui.rounded(p.accent, 7)
+            }
+            navRow.addView(nowPill, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
+                rightMargin = ui.dp(6)
+            })
+        }
+
+        navRow.addView(
+            navArrow("›", offset < 0) { offset = (offset + 1).coerceAtMost(0); refreshContent() },
+            LinearLayout.LayoutParams(ui.dp(38), ui.dp(36))
+        )
+        body.addView(navRow, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
+            topMargin = ui.dp(12)
+        })
+
+        body.addView(ui.label("${period.label} REPORT · ${period.rangeText}", 10f, Role.ACCENT, true).apply {
+            letterSpacing = 0.10f; setPadding(ui.dp(2), ui.dp(14), 0, ui.dp(10))
+        })
+
         val hero = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(12))
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
             ui.glassBg(this, 18, true)
         }
         hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
@@ -319,6 +553,137 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             heroAnimators.add(anim)
         }
         body.addView(hero)
+
+        // Tappable comparison card against the immediately preceding period (e.g. Dec 2026 vs Jan 2027)
+        val cmp = data.comparison
+        if (cmp != null) {
+            val cmpCard = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(14), ui.dp(11), ui.dp(12), ui.dp(14))
+                isClickable = true
+                isFocusable = true
+                ui.glassBg(this, 12, true)
+                ui.pressFeedback(this, pressDepthDp = 2)
+                setOnClickListener { offset -= 1; refreshContent() }
+            }
+            val cmpCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            cmpCol.addView(ui.label("VS ${cmp.label.uppercase(Locale.getDefault())}", 9f, Role.ACCENT, true).apply {
+                letterSpacing = 0.08f
+            })
+            val cmpSummary = buildString {
+                append(formatDuration(cmp.durationMs))
+                append(" · ")
+                append("${cmp.plays} plays")
+                if (!cmp.topArtist.isNullOrBlank()) {
+                    append(" · ")
+                    append(cmp.topArtist)
+                }
+            }
+            cmpCol.addView(ui.label(cmpSummary, 11.5f, Role.TEXT, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, ui.dp(4), 0, 0)
+            })
+            cmpCard.addView(cmpCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+            val deltaText = when {
+                cmp.durationMs <= 0L && data.duration > 0L -> "NEW"
+                cmp.durationMs <= 0L -> "—"
+                else -> {
+                    val pct = (((data.duration - cmp.durationMs).toDouble() / cmp.durationMs.toDouble()) * 100.0).toInt()
+                    when {
+                        pct > 0 -> "▲ +$pct%"
+                        pct < 0 -> "▼ $pct%"
+                        else -> "0%"
+                    }
+                }
+            }
+            val isUp = data.duration >= cmp.durationMs && cmp.durationMs > 0L
+            val deltaBadge = ui.label(deltaText, 9.5f, Role.TEXT, true).apply {
+                letterSpacing = 0.03f
+                setPadding(ui.dp(9), ui.dp(5), ui.dp(9), ui.dp(5))
+            }
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                val bg = if (isUp) dc.greenDone else dc.iconWellFill
+                val fg = if (isUp) dc.greenInk else dc.textDim
+                deltaBadge.setTextColor(fg)
+                deltaBadge.background = ui.rounded(bg, 8)
+            }
+            cmpCard.addView(deltaBadge, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
+                leftMargin = ui.dp(8)
+            })
+            cmpCard.addView(ui.label("›", 18f, Role.ACCENT, true).apply {
+                setPadding(ui.dp(7), 0, 0, ui.dp(1))
+            })
+            body.addView(cmpCard, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
+                topMargin = ui.dp(10)
+            })
+        }
+
+        // Monthly archive chips so every saved month stays one tap away to view & compare.
+        if (selected == 2 && data.monthArchive.size > 1) {
+            body.addView(ui.label("SAVED MONTHS", 9f, Role.DIM, true).apply {
+                letterSpacing = 0.10f
+                setPadding(ui.dp(2), ui.dp(12), 0, ui.dp(6))
+            })
+            val archiveScroll = android.widget.HorizontalScrollView(act).apply {
+                isHorizontalScrollBarEnabled = false
+            }
+            val archiveRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            data.monthArchive.forEachIndexed { idx, entry ->
+                val active = entry.offset == offset
+                val chip = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    ui.pressFeedback(this, pressDepthDp = 2)
+                    setOnClickListener {
+                        if (offset != entry.offset) {
+                            offset = entry.offset
+                            refreshContent()
+                        }
+                    }
+                }
+                val titleTv = ui.label(entry.label, 9f, Role.TEXT, true).apply {
+                    typeface = pixelTypeface()
+                    includeFontPadding = false
+                }
+                val subTv = ui.label("${formatDuration(entry.durationMs)} · ${entry.plays}", 9.5f, Role.DIM, true).apply {
+                    setPadding(0, ui.dp(4), 0, 0)
+                }
+                chip.addView(titleTv)
+                chip.addView(subTv)
+                binder.bind { p ->
+                    val dc = DashboardColors.from(p)
+                    chip.background = if (active) {
+                        val s = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(mixArgb(dc.accent, dc.cardShadow, 0.50f))
+                            cornerRadius = ui.dp(11).toFloat()
+                        }
+                        val f = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(dc.accent)
+                            cornerRadius = ui.dp(11).toFloat()
+                            setStroke(ui.dp(1), mixArgb(dc.accent, dc.cardStroke, 0.35f))
+                        }
+                        android.graphics.drawable.LayerDrawable(arrayOf(s, f)).apply {
+                            setLayerInset(1, 0, 0, 0, ui.dp(2))
+                        }
+                    } else {
+                        makeDashboardCardDrawable(dc, ui::dp, act.resources.displayMetrics.density, 11, 2)
+                    }
+                    titleTv.setTextColor(if (active) p.onAccent else dc.text)
+                    subTv.setTextColor(if (active) p.onAccent else dc.textDim)
+                }
+                archiveRow.addView(chip, LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
+                    if (idx < data.monthArchive.size - 1) rightMargin = ui.dp(8)
+                })
+            }
+            archiveScroll.addView(archiveRow)
+            body.addView(archiveScroll, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP))
+        }
 
         if (data.plays > 0) {
             val peak = data.bucketMinutes.maxByOrNull { it.second }
@@ -359,9 +724,14 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
                 ),
                 LinearLayout.LayoutParams(0, ui.WRAP, 1f)
             )
+            val slotTitle = when (selected) {
+                0 -> "PEAK HOUR"
+                1 -> "BUSIEST DAY"
+                else -> "BUSIEST DAY"
+            }
             highlights.addView(
                 highlight(
-                    "BUSIEST SLOT",
+                    slotTitle,
                     peak?.first ?: "Not available",
                     peak?.let { "${it.second} MINUTES" } ?: "NO ACTIVITY"
                 ),
@@ -377,7 +747,8 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         addRankings(body, "Top albums", data.albums)
         addRankings(body, "Top genres", data.genres)
         if (data.plays == 0) body.addView(ui.label(
-            "No listening data in this period yet. Play Spotify tracks for at least 30 seconds and your report will update.",
+            if (offset < 0) "No listening sessions were recorded in ${period.shortTitle}."
+            else "No listening data in this period yet. Play Spotify tracks for at least 30 seconds and your report will update.",
             13f, Role.DIM
         ).apply { setPadding(0, ui.dp(18), 0, 0) })
         return body
@@ -722,6 +1093,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
     }
 
     private var lastRenderedPeriod = selected
+    private var lastRenderedOffset = offset
 
     private fun refreshContent(animatePeriod: Boolean = true) {
         val page = scroll ?: return
@@ -735,17 +1107,22 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         // Move only the report panel. Keep the page header and tab rail steady.
         val periodHost = content.findViewWithTag<android.view.View>("wrapped_period_host")
         if (animatePeriod && periodHost != null) {
-            val direction = if (selected >= lastRenderedPeriod) 1f else -1f
+            val direction = when {
+                selected != lastRenderedPeriod -> if (selected > lastRenderedPeriod) 1f else -1f
+                offset != lastRenderedOffset -> if (offset > lastRenderedOffset) 1f else -1f
+                else -> 1f
+            }
             periodHost.alpha = 0.85f
             periodHost.translationX = ui.dp(28).toFloat() * direction
             periodHost.animate()
                 .alpha(1f)
                 .translationX(0f)
-                .setDuration(300L)
+                .setDuration(260L)
                 .setInterpolator(ui.easeOut())
                 .start()
         }
         lastRenderedPeriod = selected
+        lastRenderedOffset = offset
         page.post { page.scrollTo(0, y) }
     }
 
@@ -754,7 +1131,7 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val task = object : Runnable {
             override fun run() {
                 val page = scroll
-                if (page != null && page.isShown) refreshContent(animatePeriod = false)
+                if (page != null && page.isShown && offset == 0) refreshContent(animatePeriod = false)
                 handler.postDelayed(this, 15000)
             }
         }
