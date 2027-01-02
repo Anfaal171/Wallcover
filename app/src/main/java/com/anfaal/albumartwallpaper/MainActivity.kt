@@ -733,6 +733,805 @@ class Tile(val chip: TextView, val done: () -> Boolean) {
     var isDone = false
 }
 
+private class GearGlyphView(context: Context, initialColor: Int) : View(context) {
+    var iconColor: Int = initialColor
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w * 0.5f; val cy = h * 0.5f
+        val r = minOf(w, h) * 0.30f
+        paint.color = iconColor
+        for (i in 0 until 8) {
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(i * 45f)
+            canvas.drawRoundRect(
+                android.graphics.RectF(-r * 0.24f, -r * 1.38f, r * 0.24f, -r * 0.72f),
+                r * 0.14f, r * 0.14f, paint
+            )
+            canvas.restore()
+        }
+        stroke.color = iconColor
+        stroke.strokeWidth = r * 0.42f
+        canvas.drawCircle(cx, cy, r * 0.76f, stroke)
+    }
+}
+
+private class MiniGameBoyIconView(context: Context) : View(context) {
+    private var dc: DashboardColors = DashboardColors.from(ThemeManager.shown)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val rect = android.graphics.RectF()
+    private var allDone = false
+
+    fun update(colors: DashboardColors, ready: Boolean) {
+        dc = colors
+        allDone = ready
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val pad = 1.5f * d
+        val bodyR = 5f * d
+        val bw = w - pad * 2f
+        val bh = h - pad * 2f
+        rect.set(pad, pad, pad + bw, pad + bh)
+        fill.color = if (dc.dark) mixArgb(dc.cardFill, 0xFFEAE5DC.toInt(), 0.72f) else 0xFFEDE8DF.toInt()
+        canvas.drawRoundRect(rect, bodyR, bodyR, fill)
+        stroke.color = dc.cardStroke
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawRoundRect(rect, bodyR, bodyR, stroke)
+
+        val scr = android.graphics.RectF(rect.left + bw * 0.14f, rect.top + bh * 0.12f, rect.right - bw * 0.14f, rect.top + bh * 0.56f)
+        fill.color = if (allDone) 0xFF7FD957.toInt() else dc.trackBg
+        canvas.drawRoundRect(scr, 2.5f * d, 2.5f * d, fill)
+        stroke.color = dc.cardStroke
+        stroke.strokeWidth = 1.1f * d
+        canvas.drawRoundRect(scr, 2.5f * d, 2.5f * d, stroke)
+
+        if (allDone) {
+            stroke.color = 0xFF14230B.toInt()
+            stroke.strokeWidth = 1.8f * d
+            val p = Path().apply {
+                moveTo(scr.left + scr.width() * 0.28f, scr.centerY() + scr.height() * 0.02f)
+                lineTo(scr.centerX() - scr.width() * 0.04f, scr.centerY() + scr.height() * 0.24f)
+                lineTo(scr.right - scr.width() * 0.26f, scr.top + scr.height() * 0.28f)
+            }
+            canvas.drawPath(p, stroke)
+        }
+
+        // Tiny D-pad
+        val dx = rect.left + bw * 0.29f
+        val dy = rect.top + bh * 0.76f
+        fill.color = dc.cardStroke
+        canvas.drawRect(dx - 3.6f * d, dy - 1.1f * d, dx + 3.6f * d, dy + 1.1f * d, fill)
+        canvas.drawRect(dx - 1.1f * d, dy - 3.6f * d, dx + 1.1f * d, dy + 3.6f * d, fill)
+
+        // Tiny A / B buttons
+        fill.color = dc.accent
+        canvas.drawCircle(rect.right - bw * 0.22f, dy - 1.4f * d, 1.8f * d, fill)
+        canvas.drawCircle(rect.right - bw * 0.36f, dy + 1.5f * d, 1.8f * d, fill)
+    }
+}
+
+private class RetroHeroShelfView(context: Context) : View(context) {
+    private var dc: DashboardColors = DashboardColors.from(ThemeManager.shown)
+    private var currentArt: Bitmap? = null
+    private var prevArt: Bitmap? = null
+    private var fade = 1f
+    private var fadeAnim: android.animation.ValueAnimator? = null
+    private var isPlaying = false
+    private var running = false
+    private var ticker: Runnable? = null
+    private val startMs = android.os.SystemClock.uptimeMillis()
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private val path = Path()
+    private val matrix = android.graphics.Matrix()
+
+    private val pixelFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+    private val boldFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+
+    fun applyPalette(colors: DashboardColors) {
+        dc = colors
+        invalidate()
+    }
+
+    fun setState(bmp: Bitmap?, playing: Boolean) {
+        isPlaying = playing
+        if (bmp !== currentArt) {
+            prevArt = currentArt
+            currentArt = bmp
+            fadeAnim?.cancel()
+            fade = 0f
+            fadeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 380L
+                interpolator = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+                addUpdateListener {
+                    fade = it.animatedValue as Float
+                    invalidate()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        prevArt = null
+                        fade = 1f
+                        invalidate()
+                    }
+                })
+                start()
+            }
+        }
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (running) return
+        running = true
+        val r = object : Runnable {
+            override fun run() {
+                if (!running || !isAttachedToWindow) {
+                    running = false
+                    return
+                }
+                invalidate()
+                postDelayed(this, 42L)
+            }
+        }
+        ticker = r
+        postDelayed(r, 42L)
+    }
+
+    override fun onDetachedFromWindow() {
+        running = false
+        ticker?.let { removeCallbacks(it) }
+        ticker = null
+        fadeAnim?.cancel()
+        fadeAnim = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawCrop(canvas: Canvas, bmp: Bitmap, dst: android.graphics.RectF, alpha: Int) {
+        val bw = bmp.width.toFloat().coerceAtLeast(1f)
+        val bh = bmp.height.toFloat().coerceAtLeast(1f)
+        val scale = maxOf(dst.width() / bw, dst.height() / bh)
+        val dx = dst.left + (dst.width() - bw * scale) * 0.5f
+        val dy = dst.top + (dst.height() - bh * scale) * 0.32f
+        matrix.reset()
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(dx, dy)
+        imgPaint.alpha = alpha.coerceIn(0, 255)
+        canvas.drawBitmap(bmp, matrix, imgPaint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val tSec = (android.os.SystemClock.uptimeMillis() - startMs) / 1000f
+
+        val outline = mixArgb(dc.cardStroke, 0xFF0E1722.toInt(), if (dc.dark) 0.25f else 0.55f)
+        val shellBlue = if (dc.dark) mixArgb(dc.cardFill, 0xFF3E6A8E.toInt(), 0.45f) else 0xFF4F7B9E.toInt()
+        val bezelCream = if (dc.dark) mixArgb(dc.text, 0xFFF2EAD9.toInt(), 0.70f) else 0xFFF4ECDA.toInt()
+        val wood = if (dc.dark) mixArgb(dc.accent, 0xFF6B3E26.toInt(), 0.65f) else 0xFFA46338.toInt()
+        val shelfY = h - 10f * d
+
+        // Drifting pixel clouds
+        val cloudCol = dc.cloud
+        val shape = arrayOf("0011100", "0111110", "1111111")
+        fun drawCloud(baseX: Float, speed: Float, cy: Float, cell: Float) {
+            val cw = 7f * cell
+            val span = w + cw * 2f
+            val x = ((baseX + tSec * speed) % span) - cw
+            fill.color = cloudCol
+            shape.forEachIndexed { iy, row ->
+                row.forEachIndexed { ix, ch ->
+                    if (ch == '1') {
+                        canvas.drawRect(x + ix * cell, cy + iy * cell, x + (ix + 1) * cell, cy + (iy + 1) * cell, fill)
+                    }
+                }
+            }
+        }
+        drawCloud(w * 0.40f, 6f * d, 6f * d, 4.6f * d)
+        drawCloud(w * 0.16f, 4f * d, 42f * d, 3.6f * d)
+        drawCloud(w * 0.36f, 5f * d, 66f * d, 3.4f * d)
+
+        // Left pixel headline
+        text.typeface = pixelFont
+        text.textSize = (w * 0.064f).coerceIn(19f * d, 25f * d)
+        text.color = if (dc.dark) dc.text else 0xFF16212E.toInt()
+        text.textAlign = Paint.Align.LEFT
+        text.letterSpacing = 0.0f
+        val lineH = text.textSize * 1.18f
+        val hx = 2f * d
+        val hy = 30f * d
+        canvas.drawText("PIXEL", hx, hy, text)
+        canvas.drawText("YOUR", hx, hy + lineH, text)
+        canvas.drawText("SOUND.", hx, hy + lineH * 2f, text)
+
+        // Tilted banner: OWN YOUR WALL.
+        canvas.save()
+        canvas.translate(hx + 68f * d, hy + lineH * 2.52f)
+        canvas.rotate(-2.4f)
+        val bannerCol = if (dc.dark) dc.accent else mixArgb(dc.accent, 0xFF8C4C28.toInt(), 0.42f)
+        fill.color = outline
+        canvas.drawRoundRect(android.graphics.RectF(-68f * d, -9f * d, 72f * d, 13f * d), 3f * d, 3f * d, fill)
+        fill.color = bannerCol
+        canvas.drawRoundRect(android.graphics.RectF(-70f * d, -11f * d, 70f * d, 11f * d), 3f * d, 3f * d, fill)
+        text.typeface = boldFont
+        text.textSize = 9.5f * d
+        text.letterSpacing = 0.08f
+        text.textAlign = Paint.Align.CENTER
+        text.color = if (dc.dark) dc.onAccent else 0xFFFBF3E4.toInt()
+        canvas.drawText("OWN YOUR WALL.", 0f, 3.2f * d, text)
+        canvas.restore()
+
+        // Wooden shelf bar across bottom right
+        rect.set(w * 0.25f, shelfY, w + 4f * d, h)
+        fill.color = wood
+        canvas.drawRect(rect, fill)
+        stroke.color = outline
+        stroke.strokeWidth = 1.6f * d
+        canvas.drawRect(rect, stroke)
+
+        // Stack of 3 retro books resting on the shelf
+        val bookW = (w * 0.19f).coerceIn(58f * d, 76f * d)
+        val bookH = 14f * d
+        val bookLabels = arrayOf("STATS", "WALLPAPERS", "MUSIC")
+        val bookColors = intArrayOf(shellBlue, mixArgb(dc.accent, 0xFFEBC679.toInt(), 0.55f), mixArgb(shellBlue, 0xFF7CA7C8.toInt(), 0.35f))
+        val bookShifts = floatArrayOf(0f, -6f * d, 4f * d)
+        val bookBaseX = w * 0.40f
+        for (i in 0 until 3) {
+            val by = shelfY - bookH * (i + 1)
+            val bx = bookBaseX + bookShifts[i]
+            val br = android.graphics.RectF(bx, by, bx + bookW, by + bookH)
+            fill.color = bookColors[i]
+            canvas.drawRoundRect(br, 3f * d, 3f * d, fill)
+            stroke.color = outline
+            stroke.strokeWidth = 1.3f * d
+            canvas.drawRoundRect(br, 3f * d, 3f * d, stroke)
+            text.typeface = boldFont
+            text.textSize = 6.3f * d
+            text.letterSpacing = 0.04f
+            text.textAlign = Paint.Align.CENTER
+            text.color = if (i == 1) 0xFF14181F.toInt() else 0xFFFFFFFF.toInt()
+            canvas.drawText(bookLabels[i], br.centerX(), br.centerY() + 2.2f * d, text)
+        }
+
+        // Retro CRT TV on the right side
+        val tvW = (w * 0.44f).coerceIn(138f * d, 182f * d)
+        val tvH = (h * 0.72f).coerceIn(106f * d, 134f * d)
+        val tvR = w - 2f * d
+        val tvL = tvR - tvW
+        val tvB = shelfY - 4f * d
+        val tvT = tvB - tvH
+
+        // Little TV feet
+        fill.color = outline
+        canvas.drawRoundRect(android.graphics.RectF(tvL + 16f * d, tvB - 2f * d, tvL + 30f * d, shelfY), 2f * d, 2f * d, fill)
+        canvas.drawRoundRect(android.graphics.RectF(tvR - 30f * d, tvB - 2f * d, tvR - 16f * d, shelfY), 2f * d, 2f * d, fill)
+
+        // TV outer casing shadow + body
+        val tvRect = android.graphics.RectF(tvL, tvT, tvR, tvB)
+        fill.color = dc.cardShadow
+        canvas.drawRoundRect(android.graphics.RectF(tvL + 2f * d, tvT + 3f * d, tvR + 2f * d, tvB + 3f * d), 14f * d, 14f * d, fill)
+        fill.color = shellBlue
+        canvas.drawRoundRect(tvRect, 14f * d, 14f * d, fill)
+
+        // Cream bezel around screen
+        val bezelRect = android.graphics.RectF(tvL + 7f * d, tvT + 7f * d, tvR - 7f * d, tvB - 7f * d)
+        fill.color = bezelCream
+        canvas.drawRoundRect(bezelRect, 10f * d, 10f * d, fill)
+        stroke.color = outline
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawRoundRect(bezelRect, 10f * d, 10f * d, stroke)
+
+        // Right-side rotary dials + speaker vent slits
+        val dialCx = bezelRect.right - 16f * d
+        val dialR = 8.5f * d
+        for (k in 0..1) {
+            val dcy = bezelRect.top + 22f * d + k * 23f * d
+            fill.color = mixArgb(shellBlue, 0xFF9EB4C7.toInt(), 0.5f)
+            canvas.drawCircle(dialCx, dcy, dialR, fill)
+            stroke.color = outline
+            stroke.strokeWidth = 1.3f * d
+            canvas.drawCircle(dialCx, dcy, dialR, stroke)
+            val ang = if (isPlaying) tSec * (if (k == 0) 0.45f else -0.35f) + k * 1.1f else 0.6f + k
+            canvas.drawLine(
+                dialCx, dcy,
+                dialCx + (kotlin.math.cos(ang.toDouble()) * dialR * 0.72f).toFloat(),
+                dcy + (kotlin.math.sin(ang.toDouble()) * dialR * 0.72f).toFloat(),
+                stroke
+            )
+        }
+        val ventTop = bezelRect.top + 59f * d
+        fill.color = outline
+        for (i in 0 until 5) {
+            val vy = ventTop + i * 5.2f * d
+            if (vy + 2.5f * d > bezelRect.bottom - 8f * d) break
+            canvas.drawRoundRect(
+                android.graphics.RectF(dialCx - 9f * d, vy, dialCx + 9f * d, vy + 2.2f * d),
+                1f * d, 1f * d, fill
+            )
+        }
+
+        // CRT Glass screen showing real crossfading album art
+        val scrRect = android.graphics.RectF(bezelRect.left + 6f * d, bezelRect.top + 6f * d, dialCx - 13f * d, bezelRect.bottom - 6f * d)
+        val save = canvas.save()
+        path.reset()
+        path.addRoundRect(scrRect, 8f * d, 8f * d, Path.Direction.CW)
+        canvas.clipPath(path)
+
+        fill.color = 0xFF151E28.toInt()
+        canvas.drawRect(scrRect, fill)
+        prevArt?.let { if (fade < 1f && !it.isRecycled) drawCrop(canvas, it, scrRect, (255 * (1f - fade)).toInt()) }
+        currentArt?.let { if (!it.isRecycled) drawCrop(canvas, it, scrRect, (255 * fade).toInt()) }
+
+        // Subtle CRT scanline sheen
+        fill.color = 0x16000000
+        var sy = scrRect.top
+        while (sy < scrRect.bottom) {
+            canvas.drawRect(scrRect.left, sy, scrRect.right, sy + 1.1f * d, fill)
+            sy += 3.5f * d
+        }
+        // Gentle sweeping glass glare
+        val gx = scrRect.left + ((tSec * 22f) % (scrRect.width() + 70f * d)) - 35f * d
+        fill.color = 0x22FFFFFF
+        path.reset()
+        path.moveTo(gx, scrRect.top)
+        path.lineTo(gx + 18f * d, scrRect.top)
+        path.lineTo(gx - 8f * d, scrRect.bottom)
+        path.lineTo(gx - 26f * d, scrRect.bottom)
+        path.close()
+        canvas.drawPath(path, fill)
+
+        // Bottom gradient + NOW PLAYING micro caption inside screen
+        val capScrim = android.graphics.LinearGradient(
+            0f, scrRect.bottom - 26f * d, 0f, scrRect.bottom,
+            intArrayOf(0x00000000, 0xCC0D131A.toInt()), null, android.graphics.Shader.TileMode.CLAMP
+        )
+        fill.shader = capScrim
+        canvas.drawRect(scrRect.left, scrRect.bottom - 26f * d, scrRect.right, scrRect.bottom, fill)
+        fill.shader = null
+        text.typeface = boldFont
+        text.textSize = 6.8f * d
+        text.letterSpacing = 0.06f
+        text.textAlign = Paint.Align.CENTER
+        text.color = 0xFFFFFFFF.toInt()
+        canvas.drawText(if (isPlaying) "▸ NOW PLAYING" else "❚❚ STANDBY", scrRect.centerX(), scrRect.bottom - 6.5f * d, text)
+        canvas.restoreToCount(save)
+
+        stroke.color = outline
+        stroke.strokeWidth = 1.6f * d
+        canvas.drawRoundRect(scrRect, 8f * d, 8f * d, stroke)
+
+        // Outer TV stroke
+        stroke.strokeWidth = 1.9f * d
+        canvas.drawRoundRect(tvRect, 14f * d, 14f * d, stroke)
+
+        // Gently swaying potted vine leaf perched on top-left corner of the TV
+        val sway = (kotlin.math.sin(tSec * 1.45) * 4.5f).toFloat()
+        canvas.save()
+        canvas.translate(tvL + 16f * d, tvT + 6f * d)
+        canvas.rotate(sway)
+        val leafFill = 0xFF69A84F.toInt()
+        val leaves = arrayOf(
+            floatArrayOf(-14f, -4f, -22f), floatArrayOf(-4f, -10f, -5f), floatArrayOf(8f, -12f, 18f),
+            floatArrayOf(-20f, 8f, -45f), floatArrayOf(-22f, 20f, -72f)
+        )
+        for (lf in leaves) {
+            canvas.save()
+            canvas.translate(lf[0] * d, lf[1] * d)
+            canvas.rotate(lf[2])
+            fill.color = leafFill
+            canvas.drawOval(android.graphics.RectF(-7f * d, -4f * d, 7f * d, 4f * d), fill)
+            stroke.color = outline
+            stroke.strokeWidth = 1.1f * d
+            canvas.drawOval(android.graphics.RectF(-7f * d, -4f * d, 7f * d, 4f * d), stroke)
+            canvas.restore()
+        }
+        canvas.restore()
+    }
+}
+
+private class MiniCassetteStatView(context: Context) : View(context) {
+    private var dc: DashboardColors = DashboardColors.from(ThemeManager.shown)
+    private var minutes = 0
+    private var tracks = 0
+    private var running = false
+    private var ticker: Runnable? = null
+    private val startMs = android.os.SystemClock.uptimeMillis()
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    private val pixelFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+    private val boldFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+
+    fun update(colors: DashboardColors, totalMinutes: Int, totalTracks: Int) {
+        dc = colors
+        minutes = totalMinutes
+        tracks = totalTracks
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (running) return
+        running = true
+        val r = object : Runnable {
+            override fun run() {
+                if (!running || !isAttachedToWindow) {
+                    running = false
+                    return
+                }
+                invalidate()
+                postDelayed(this, 42L)
+            }
+        }
+        ticker = r
+        postDelayed(r, 42L)
+    }
+
+    override fun onDetachedFromWindow() {
+        running = false
+        ticker?.let { removeCallbacks(it) }
+        ticker = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawReel(canvas: Canvas, cx: Float, cy: Float, r: Float, angle: Float, cream: Int, dark: Int) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(angle)
+        fill.color = cream
+        canvas.drawCircle(0f, 0f, r, fill)
+        stroke.color = dark
+        stroke.strokeWidth = 1.1f * resources.displayMetrics.density
+        canvas.drawCircle(0f, 0f, r, stroke)
+        fill.color = dark
+        canvas.drawCircle(0f, 0f, r * 0.58f, fill)
+        fill.color = cream
+        for (i in 0 until 6) {
+            val a = Math.toRadians((i * 60).toDouble())
+            canvas.save()
+            canvas.translate((kotlin.math.cos(a) * r * 0.52f).toFloat(), (kotlin.math.sin(a) * r * 0.52f).toFloat())
+            canvas.rotate((i * 60).toFloat())
+            canvas.drawRect(-r * 0.16f, -r * 0.13f, r * 0.16f, r * 0.13f, fill)
+            canvas.restore()
+        }
+        canvas.restore()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val tSec = (android.os.SystemClock.uptimeMillis() - startMs) / 1000f
+
+        val outline = mixArgb(dc.cardStroke, 0xFF0E1722.toInt(), 0.45f)
+        val shell = if (dc.dark) mixArgb(dc.cardFill, 0xFF9EA5A8.toInt(), 0.35f) else 0xFFD9D5CC.toInt()
+        val cream = if (dc.dark) mixArgb(dc.text, 0xFFF3ECDD.toInt(), 0.72f) else 0xFFF6F0E3.toInt()
+        val stripe = if (dc.dark) dc.accent else mixArgb(dc.accent, 0xFF8C4C28.toInt(), 0.42f)
+        val winBg = 0xFF14212E.toInt()
+
+        val sh = 3.5f * d
+        val body = android.graphics.RectF(1f * d, 1f * d, w - 1f * d, h - sh - 1f * d)
+        fill.color = dc.cardShadow
+        canvas.drawRoundRect(android.graphics.RectF(1f * d, 1f * d + sh, w - 1f * d, h - 1f * d), 11f * d, 11f * d, fill)
+        fill.color = shell
+        canvas.drawRoundRect(body, 11f * d, 11f * d, fill)
+
+        val label = android.graphics.RectF(body.left + 12f * d, body.top + 8f * d, body.right - 12f * d, body.bottom - 18f * d)
+        val save = canvas.save()
+        path.reset()
+        path.addRoundRect(label, 7f * d, 7f * d, Path.Direction.CW)
+        canvas.clipPath(path)
+        fill.color = cream
+        canvas.drawRect(label, fill)
+
+        val winCy = label.centerY() + 1f * d
+        fill.color = stripe
+        canvas.drawRect(label.left, winCy - 6f * d, label.right, winCy - 1.5f * d, fill)
+        canvas.drawRect(label.left, winCy + 1.5f * d, label.right, winCy + 6f * d, fill)
+        canvas.restoreToCount(save)
+        stroke.color = outline
+        stroke.strokeWidth = 1.2f * d
+        canvas.drawRoundRect(label, 7f * d, 7f * d, stroke)
+
+        // Header label
+        text.typeface = boldFont
+        text.textSize = 8f * d
+        text.letterSpacing = 0.05f
+        text.textAlign = Paint.Align.CENTER
+        text.color = 0xFF16212E.toInt()
+        canvas.drawText("TODAY'S LISTENING", label.centerX(), label.top + 13f * d, text)
+
+        // Center dark window + spinning reels
+        val winH = 32f * d
+        val winRect = android.graphics.RectF(label.left + 10f * d, winCy - winH * 0.5f, label.right - 10f * d, winCy + winH * 0.5f)
+        fill.color = 0xFF284863.toInt()
+        canvas.drawRoundRect(winRect, winH * 0.5f, winH * 0.5f, fill)
+        stroke.color = outline
+        stroke.strokeWidth = 1.2f * d
+        canvas.drawRoundRect(winRect, winH * 0.5f, winH * 0.5f, stroke)
+
+        val readRect = android.graphics.RectF(winRect.left + 28f * d, winRect.top + 5f * d, winRect.right - 28f * d, winRect.bottom - 5f * d)
+        fill.color = winBg
+        canvas.drawRoundRect(readRect, 4f * d, 4f * d, fill)
+
+        val readout = if (minutes >= 60) "${minutes / 60}H ${minutes % 60}M" else "$minutes MIN"
+        text.typeface = pixelFont
+        text.textSize = 8.4f * d
+        text.letterSpacing = 0f
+        text.color = 0xFFFCF3DC.toInt()
+        canvas.drawText(readout, readRect.centerX(), readRect.centerY() + 3.2f * d, text)
+
+        val rr = 12f * d
+        drawReel(canvas, winRect.left + 16f * d, winCy, rr, tSec * 44f, cream, winBg)
+        drawReel(canvas, winRect.right - 16f * d, winCy, rr, tSec * 38f, cream, winBg)
+
+        // Bottom track count
+        val countStr = tracks.toString()
+        val subStr = " TRACKS LISTENED"
+        text.typeface = pixelFont
+        text.textSize = 11f * d
+        val cw = text.measureText(countStr)
+        text.typeface = boldFont
+        text.textSize = 6.8f * d
+        val sw = text.measureText(subStr)
+        val sx = label.centerX() - (cw + sw) * 0.5f
+        val baseY = label.bottom - 8f * d
+        text.textAlign = Paint.Align.LEFT
+        text.typeface = pixelFont
+        text.textSize = 11f * d
+        text.color = 0xFF16212E.toInt()
+        canvas.drawText(countStr, sx, baseY, text)
+        text.typeface = boldFont
+        text.textSize = 6.8f * d
+        text.letterSpacing = 0.03f
+        canvas.drawText(subStr, sx + cw, baseY - 1f * d, text)
+
+        // Bottom bumper strip + holes
+        val trap = Path().apply {
+            moveTo(body.left + body.width() * 0.16f, body.bottom)
+            lineTo(body.left + body.width() * 0.21f, body.bottom - 14f * d)
+            lineTo(body.right - body.width() * 0.21f, body.bottom - 14f * d)
+            lineTo(body.right - body.width() * 0.16f, body.bottom)
+            close()
+        }
+        fill.color = 0xFF3E6A8E.toInt()
+        canvas.drawPath(trap, fill)
+        stroke.color = outline
+        stroke.strokeWidth = 1.2f * d
+        canvas.drawPath(trap, stroke)
+        fill.color = winBg
+        canvas.drawCircle(body.centerX() - body.width() * 0.14f, body.bottom - 6.5f * d, 2.7f * d, fill)
+        canvas.drawCircle(body.centerX() + body.width() * 0.14f, body.bottom - 6.5f * d, 2.7f * d, fill)
+
+        // Corner screws
+        val sr = 3.2f * d
+        fill.color = mixArgb(outline, 0xFFE2E6E8.toInt(), 0.72f)
+        for (px in floatArrayOf(body.left + 6.5f * d, body.right - 6.5f * d)) {
+            for (py in floatArrayOf(body.top + 6.5f * d, body.bottom - 6.5f * d)) {
+                canvas.drawCircle(px, py, sr, fill)
+                stroke.color = outline
+                stroke.strokeWidth = 0.9f * d
+                canvas.drawCircle(px, py, sr, stroke)
+            }
+        }
+
+        stroke.color = outline
+        stroke.strokeWidth = 1.7f * d
+        canvas.drawRoundRect(body, 11f * d, 11f * d, stroke)
+    }
+}
+
+private class FloppyVaultCardView(context: Context) : View(context) {
+    private var dc: DashboardColors = DashboardColors.from(ThemeManager.shown)
+    private var count = 0
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    private val pixelFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+    private val boldFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+
+    fun update(colors: DashboardColors, vaultCount: Int) {
+        dc = colors
+        count = vaultCount
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val outline = mixArgb(dc.cardStroke, 0xFF0E1722.toInt(), 0.45f)
+        val bodyCol = if (dc.dark) mixArgb(dc.cardFill, 0xFF3E6A8E.toInt(), 0.55f) else 0xFF4F7B9E.toInt()
+        val shutterCol = if (dc.dark) mixArgb(dc.cardFill, 0xFFD9D5CC.toInt(), 0.65f) else 0xFFD5D2CA.toInt()
+        val labelCream = if (dc.dark) mixArgb(dc.text, 0xFFF3ECDD.toInt(), 0.72f) else 0xFFF6F0E3.toInt()
+        val sh = 3.5f * d
+        val l = 1f * d; val t = 1f * d; val r = w - 1f * d; val b = h - sh - 1f * d
+        val notch = 12f * d
+
+        fun diskPath(dy: Float) = Path().apply {
+            moveTo(l + 8f * d, t + dy)
+            lineTo(r - notch, t + dy)
+            lineTo(r, t + notch + dy)
+            lineTo(r, b - 8f * d + dy)
+            quadTo(r, b + dy, r - 8f * d, b + dy)
+            lineTo(l + 8f * d, b + dy)
+            quadTo(l, b + dy, l, b - 8f * d + dy)
+            lineTo(l, t + 8f * d + dy)
+            quadTo(l, t + dy, l + 8f * d, t + dy)
+            close()
+        }
+
+        fill.color = dc.cardShadow
+        canvas.drawPath(diskPath(sh), fill)
+        val p = diskPath(0f)
+        fill.color = bodyCol
+        canvas.drawPath(p, fill)
+        stroke.color = outline
+        stroke.strokeWidth = 1.7f * d
+        canvas.drawPath(p, stroke)
+
+        // Metallic shutter top
+        val shutter = android.graphics.RectF(l + (r - l) * 0.16f, t, l + (r - l) * 0.74f, t + (b - t) * 0.30f)
+        fill.color = shutterCol
+        canvas.drawRoundRect(shutter, 4f * d, 4f * d, fill)
+        stroke.strokeWidth = 1.3f * d
+        canvas.drawRoundRect(shutter, 4f * d, 4f * d, stroke)
+        fill.color = bodyCol
+        canvas.drawRoundRect(android.graphics.RectF(shutter.right - 17f * d, shutter.top + 5f * d, shutter.right - 6f * d, shutter.bottom - 5f * d), 2f * d, 2f * d, fill)
+
+        // Cream label sticker
+        val lbl = android.graphics.RectF(l + 10f * d, t + (b - t) * 0.36f, r - 10f * d, b - 8f * d)
+        fill.color = labelCream
+        canvas.drawRoundRect(lbl, 6f * d, 6f * d, fill)
+        stroke.strokeWidth = 1.3f * d
+        canvas.drawRoundRect(lbl, 6f * d, 6f * d, stroke)
+
+        // Mini gallery icon + VAULT title
+        val icL = lbl.left + 9f * d
+        val icT = lbl.top + 9f * d
+        val icRect = android.graphics.RectF(icL, icT, icL + 15f * d, icT + 12f * d)
+        stroke.color = if (dc.dark) dc.accent else 0xFF8C4C28.toInt()
+        stroke.strokeWidth = 1.3f * d
+        canvas.drawRoundRect(icRect, 2f * d, 2f * d, stroke)
+        path.reset()
+        path.moveTo(icRect.left + 2f * d, icRect.bottom - 2f * d)
+        path.lineTo(icRect.left + 6f * d, icRect.top + 5f * d)
+        path.lineTo(icRect.left + 9.5f * d, icRect.bottom - 4f * d)
+        path.lineTo(icRect.right - 2f * d, icRect.bottom - 2f * d)
+        path.close()
+        fill.color = stroke.color
+        canvas.drawPath(path, fill)
+
+        text.typeface = boldFont
+        text.textSize = 9.5f * d
+        text.letterSpacing = 0.06f
+        text.color = 0xFF16212E.toInt()
+        text.textAlign = Paint.Align.LEFT
+        canvas.drawText("VAULT", icRect.right + 6f * d, icRect.bottom - 1.5f * d, text)
+
+        // Big pixel count + SAVED ALBUM COVERS
+        val cStr = count.toString()
+        text.typeface = pixelFont
+        text.textSize = 18f * d
+        text.letterSpacing = 0f
+        text.color = 0xFF16212E.toInt()
+        canvas.drawText(cStr, lbl.left + 9f * d, lbl.bottom - 14f * d, text)
+        val cW = text.measureText(cStr)
+        text.typeface = boldFont
+        text.textSize = 6.2f * d
+        text.letterSpacing = 0.03f
+        canvas.drawText("SAVED", lbl.left + 14f * d + cW, lbl.bottom - 21f * d, text)
+        canvas.drawText("ALBUM", lbl.left + 14f * d + cW, lbl.bottom - 13.5f * d, text)
+        canvas.drawText("COVERS", lbl.left + 14f * d + cW, lbl.bottom - 6f * d, text)
+    }
+}
+
+private fun makeTicketCardDrawable(dc: DashboardColors, dp: (Int) -> Int, density: Float): android.graphics.drawable.Drawable {
+    return object : android.graphics.drawable.Drawable() {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val l = b.left.toFloat() + density
+            val t = b.top.toFloat() + density
+            val r = b.right.toFloat() - density
+            val bot = b.bottom.toFloat() - dp(5).toFloat()
+            val rad = dp(10).toFloat()
+            val notch = dp(6).toFloat()
+            val cy = (t + bot) * 0.5f
+
+            fun buildPath(dy: Float) = Path().apply {
+                moveTo(l + rad, t + dy)
+                lineTo(r - rad, t + dy)
+                quadTo(r, t + dy, r, t + rad + dy)
+                lineTo(r, cy - notch + dy)
+                arcTo(android.graphics.RectF(r - notch, cy - notch + dy, r + notch, cy + notch + dy), -90f, -180f, false)
+                lineTo(r, bot - rad + dy)
+                quadTo(r, bot + dy, r - rad, bot + dy)
+                lineTo(l + rad, bot + dy)
+                quadTo(l, bot + dy, l, bot - rad + dy)
+                lineTo(l, cy + notch + dy)
+                arcTo(android.graphics.RectF(l - notch, cy - notch + dy, l + notch, cy + notch + dy), 90f, -180f, false)
+                lineTo(l, t + rad + dy)
+                quadTo(l, t + dy, l + rad, t + dy)
+                close()
+            }
+
+            fill.color = if (dc.dark) dc.cardShadow else 0xFF1F384E.toInt()
+            canvas.drawPath(buildPath(dp(4).toFloat()), fill)
+
+            val face = buildPath(0f)
+            fill.color = if (dc.dark) dc.cardFill else 0xFFF8F2E6.toInt()
+            canvas.drawPath(face, fill)
+
+            stroke.color = if (dc.dark) dc.cardStroke else 0xFF16212E.toInt()
+            stroke.strokeWidth = (1.6f * density).coerceAtLeast(2f)
+            canvas.drawPath(face, stroke)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+}
+
 class MainActivity : Activity() {
 
     private val binder = ThemeBinder()
@@ -740,33 +1539,40 @@ class MainActivity : Activity() {
 
     private lateinit var blurTarget: BlurTarget
     private lateinit var heroArt: HeroArtView
+    private lateinit var heroShelf: RetroHeroShelfView
     private lateinit var heroEq: StudioEqualizerView
     private lateinit var headerStatusDot: PulsingDotView
     private lateinit var headerStatusText: TextView
-    private lateinit var npDot: PulsingDotView
-    private lateinit var npEyebrow: TextView
+    private lateinit var npCover: ImageView
     private lateinit var npTitle: TextView
     private lateinit var npArtist: TextView
-    private lateinit var setupCount: TextView
-    private lateinit var todayCountTv: TextView
-    private lateinit var todaySubTv: TextView
-    private lateinit var vaultCountTv: TextView
-    private lateinit var vaultSubTv: TextView
+    private lateinit var npPosTv: TextView
+    private lateinit var npDurTv: TextView
+    private lateinit var npSeek: android.widget.SeekBar
+    private lateinit var npPlayIcon: LockScreenIconView
+    private lateinit var npPlayBtn: FrameLayout
+    private lateinit var miniCassette: MiniCassetteStatView
+    private lateinit var floppyVault: FloppyVaultCardView
+    private lateinit var gameBoyIcon: MiniGameBoyIconView
     private lateinit var recentRow: LinearLayout
     private lateinit var recentEmptyTv: TextView
     private lateinit var setupDrawer: LinearLayout
     private lateinit var setupToggleTv: TextView
     private lateinit var setupBarLabelTv: TextView
     private lateinit var setupBarSubTv: TextView
-    private lateinit var setupBarIconTv: TextView
-    private lateinit var setupProgressTrack: FrameLayout
-    private lateinit var setupProgressFill: View
     private lateinit var setupPips: List<View>
-    private var setupExpanded = false
+    private lateinit var setupChecks: MutableList<TextView>
+    private var setupExpanded = true
     private var setupUserToggled = false
     private var hasNowPlaying = false
+    private var isUserSeeking = false
     private var lastRenderedTrack = ""
+    private var todayMinutesCached = 0
+    private var todayPlaysCached = 0
+    private var vaultCountCached = 0
     private val homeDataExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var progressTick: Runnable? = null
 
     private val tiles = mutableListOf<Tile>()
     private var contentHost: FrameLayout? = null
@@ -1124,17 +1930,12 @@ class MainActivity : Activity() {
         val initDc = DashboardColors.from(ThemeManager.shown)
 
         heroArt = HeroArtView(this)
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            heroArt.accent = dc.accent
-            heroArt.scrimColor = dc.bgTop
-            heroArt.cloudColor = dc.cloud
-        }
+        heroArt.visibility = View.GONE
         scrollContent.addView(
             heroArt,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                ui.dp(440),
+                ui.dp(1),
                 Gravity.TOP
             )
         )
@@ -1142,15 +1943,15 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(
-            ui.dp(16), ui.dp(22),
-            ui.dp(16), ui.dp(22)
+            ui.dp(14), ui.dp(16),
+            ui.dp(14), ui.dp(16)
         )
 
-        // 1. Top Brand Bar + Live Status Pill
+        // 1. Top Brand Bar: Logo | LIVE pill | Settings gear
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(10))
+            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(6))
         }
         val brandIcon = ImageView(this).apply {
             setImageResource(R.drawable.coverwall_brand_icon)
@@ -1159,11 +1960,9 @@ class MainActivity : Activity() {
         }
         brandRow.addView(
             brandIcon,
-            LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply {
-                rightMargin = ui.dp(9)
-            }
+            LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)).apply { rightMargin = ui.dp(8) }
         )
-        val wordmarkHeightDp = 19
+        val wordmarkHeightDp = 18
         val wordmarkWidthDp = (wordmarkHeightDp * 594f / 94f).toInt()
         val brandWordmark = ImageView(this).apply {
             setImageResource(R.drawable.coverwall_wordmark)
@@ -1180,7 +1979,7 @@ class MainActivity : Activity() {
         val statusPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(10), ui.dp(6), ui.dp(11), ui.dp(6))
+            setPadding(ui.dp(10), ui.dp(5), ui.dp(11), ui.dp(5))
             isClickable = true
             isFocusable = true
             setOnClickListener { openLiveWallpaperPicker() }
@@ -1189,9 +1988,7 @@ class MainActivity : Activity() {
         headerStatusDot = PulsingDotView(this)
         statusPill.addView(
             headerStatusDot,
-            LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)).apply {
-                rightMargin = ui.dp(5)
-            }
+            LinearLayout.LayoutParams(ui.dp(11), ui.dp(11)).apply { rightMargin = ui.dp(5) }
         )
         headerStatusText = TextView(this).apply {
             text = "LIVE"
@@ -1202,51 +1999,23 @@ class MainActivity : Activity() {
         }
         statusPill.addView(headerStatusText)
         brandRow.addView(statusPill)
+
+        val gearGlyph = GearGlyphView(this, initDc.text)
+        val gearBtn = FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { selectTab(AppTab.PERSONALISE) }
+            addView(gearGlyph, FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
+        }
+        ui.pressFeedback(gearBtn, pressDepthDp = 2)
+        brandRow.addView(
+            gearBtn,
+            LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)).apply { leftMargin = ui.dp(6) }
+        )
         root.addView(brandRow, ui.mw())
 
-        // 2. Crisp Pixel Headline
-        val heading = TextView(this).apply {
-            textSize = 14f
-            typeface = pixelTypeface()
-            includeFontPadding = false
-            setLineSpacing(0f, 1.22f)
-        }
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(dc.text)
-            val s = SpannableString("PIXEL YOUR SOUND.\nOWN YOUR WALL.")
-            s.setSpan(
-                ForegroundColorSpan(dc.accent),
-                s.indexOf("OWN YOUR WALL."),
-                s.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            heading.text = s
-            heading.setTextColor(dc.text)
-            statusPill.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(mixArgb(dc.cardFill, dc.bgTop, 0.14f))
-                cornerRadius = ui.dp(999).toFloat()
-                setStroke((1.3f * resources.displayMetrics.density).toInt().coerceAtLeast(2), dc.cardStroke)
-            }
-            headerStatusText.setTextColor(dc.text)
-            val isLive = isLiveWallpaperOn()
-            headerStatusDot.dotColor = when {
-                isLive && hasNowPlaying -> dc.greenDone
-                isLive -> dc.accent
-                else -> dc.pendingInk
-            }
-            headerStatusDot.active = isLive && hasNowPlaying
-            headerStatusText.text = when {
-                isLive && hasNowPlaying -> "LIVE"
-                isLive -> "READY"
-                else -> "SET UP"
-            }
-        }
-        root.addView(heading, ui.mw(2, 6))
-
-        // 3. Open borderless hero showcase (same footprint as the old card, zero blocking box).
-        // Leaves the full album art unobstructed above while anchoring large song title + artist at the bottom edge.
-        val heroShowcase = FrameLayout(this).apply {
+        // 2. Retro Hero Shelf: Pixel Headline + Books + Animated CRT TV showing real album art
+        heroShelf = RetroHeroShelfView(this).apply {
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -1254,226 +2023,191 @@ class MainActivity : Activity() {
                 else selectTab(AppTab.PERSONALISE)
             }
         }
+        root.addView(heroShelf, LinearLayout.LayoutParams(ui.MATCH, ui.dp(172)))
 
-        val trackOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            setPadding(ui.dp(2), ui.dp(16), ui.dp(2), ui.dp(8))
-        }
-
-        val trackCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val npChip = LinearLayout(this).apply {
+        // 3. Notched Ticket-Style Now Playing Player Card with working scrub + Prev/Play-Pause/Next
+        val ticket = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(8), ui.dp(3), ui.dp(9), ui.dp(3))
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(14))
         }
-        npDot = PulsingDotView(this)
-        npChip.addView(
-            npDot,
-            LinearLayout.LayoutParams(ui.dp(9), ui.dp(9)).apply { rightMargin = ui.dp(5) }
-        )
-        npEyebrow = TextView(this).apply {
-            text = "NOW PLAYING"
-            textSize = 8.5f
-            typeface = ui.font(true)
-            letterSpacing = 0.08f
-            includeFontPadding = false
+
+        npCover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
         }
-        npChip.addView(npEyebrow)
-        trackCol.addView(
-            npChip,
-            LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply { bottomMargin = ui.dp(6) }
+        ticket.addView(
+            npCover,
+            LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)).apply { rightMargin = ui.dp(10) }
         )
 
+        val midCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val titleWaveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val nameCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         npTitle = TextView(this).apply {
             text = "Nothing playing"
-            textSize = 27f
-            typeface = ui.font(true)
-            includeFontPadding = false
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.03f)
-        }
-        trackCol.addView(npTitle, ui.mw(0, 3))
-
-        npArtist = TextView(this).apply {
-            text = "Play a song on Spotify"
             textSize = 13.5f
-            typeface = ui.font(false)
+            typeface = ui.font(true)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        trackCol.addView(npArtist, ui.mw())
-
-        trackOverlay.addView(trackCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        npArtist = TextView(this).apply {
+            text = "Play a song on Spotify"
+            textSize = 10f
+            typeface = ui.font(false)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, ui.dp(2), 0, 0)
+        }
+        nameCol.addView(npTitle)
+        nameCol.addView(npArtist)
+        titleWaveRow.addView(nameCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
 
         heroEq = StudioEqualizerView(this)
-        trackOverlay.addView(
+        titleWaveRow.addView(
             heroEq,
-            LinearLayout.LayoutParams(ui.dp(84), ui.dp(32)).apply {
-                leftMargin = ui.dp(10)
-                bottomMargin = ui.dp(4)
-            }
+            LinearLayout.LayoutParams(ui.dp(44), ui.dp(22)).apply { leftMargin = ui.dp(6) }
         )
+        midCol.addView(titleWaveRow, ui.mw(0, 4))
 
-        heroShowcase.addView(
-            trackOverlay,
-            FrameLayout.LayoutParams(ui.MATCH, ui.WRAP, Gravity.BOTTOM)
-        )
-
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            npChip.background = android.graphics.drawable.GradientDrawable().apply {
-                val base = mixArgb(dc.cardFill, dc.bgTop, 0.24f)
-                setColor((base and 0x00FFFFFF) or 0xD8000000.toInt())
-                cornerRadius = ui.dp(999).toFloat()
-                setStroke(ui.dp(1), (dc.cardStroke and 0x00FFFFFF) or 0x66000000)
-            }
-            npDot.dotColor = if (hasNowPlaying) dc.accent else dc.textDim
-            npDot.active = hasNowPlaying
-            npEyebrow.setTextColor(if (hasNowPlaying) dc.accent else dc.textDim)
-            val shadowTint = if (dc.dark) 0x99000000.toInt() else ((dc.bgTop and 0x00FFFFFF) or 0xCC000000.toInt())
-            npTitle.setTextColor(dc.text)
-            npTitle.setShadowLayer(ui.dp(4).toFloat(), 0f, ui.dp(1).toFloat(), shadowTint)
-            npArtist.setTextColor(dc.textDim)
-            npArtist.setShadowLayer(ui.dp(3).toFloat(), 0f, ui.dp(1).toFloat(), shadowTint)
-            heroEq.accent = dc.accent
-            heroEq.inactiveColor = mixArgb(dc.bgTop, dc.textDim, 0.40f)
+        npSeek = android.widget.SeekBar(this).apply {
+            max = 1000
+            progress = 0
+            setPadding(ui.dp(4), 0, ui.dp(4), 0)
+            splitTrack = false
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) { isUserSeeking = true }
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    if (fromUser && ArtState.now.durationMs > 0L) {
+                        npPosTv.text = formatTrackDuration(ArtState.now.durationMs * p / 1000L)
+                    }
+                }
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {
+                    isUserSeeking = false
+                    val dMs = ArtState.now.durationMs
+                    if (sb != null && dMs > 0L) ArtState.seekTo(dMs * sb.progress / 1000L)
+                }
+            })
         }
-        root.addView(heroShowcase, LinearLayout.LayoutParams(ui.MATCH, ui.dp(316)).apply {
-            bottomMargin = ui.dp(8)
-        })
+        midCol.addView(npSeek, LinearLayout.LayoutParams(ui.MATCH, ui.dp(18)))
 
-        // 4. Real-Data Bento Stats Row (Today + Vault)
+        val timeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        npPosTv = TextView(this).apply {
+            text = "0:00"
+            textSize = 8.5f
+            typeface = ui.font(true)
+            includeFontPadding = false
+        }
+        npDurTv = TextView(this).apply {
+            text = "0:00"
+            textSize = 8.5f
+            typeface = ui.font(true)
+            includeFontPadding = false
+        }
+        timeRow.addView(npPosTv, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+        timeRow.addView(npDurTv)
+        midCol.addView(timeRow, ui.mw())
+        ticket.addView(midCol, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
+
+        val ticketDiv = View(this)
+        ticket.addView(
+            ticketDiv,
+            LinearLayout.LayoutParams(ui.dp(1).coerceAtLeast(1), ui.dp(46)).apply {
+                leftMargin = ui.dp(8)
+                rightMargin = ui.dp(8)
+            }
+        )
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val prevIcon = LockScreenIconView(this, 4)
+        val prevBtn = FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            addView(prevIcon, FrameLayout.LayoutParams(ui.dp(14), ui.dp(14), Gravity.CENTER))
+            setOnClickListener { ArtState.skipPrevious() }
+        }
+        ui.pressFeedback(prevBtn, pressDepthDp = 2)
+
+        npPlayIcon = LockScreenIconView(this, 3)
+        npPlayBtn = FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            addView(npPlayIcon, FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER))
+            setOnClickListener { ArtState.togglePlayPause() }
+        }
+        ui.pressFeedback(npPlayBtn, pressDepthDp = 2)
+
+        val nextIcon = LockScreenIconView(this, 5)
+        val nextBtn = FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            addView(nextIcon, FrameLayout.LayoutParams(ui.dp(14), ui.dp(14), Gravity.CENTER))
+            setOnClickListener { ArtState.skipNext() }
+        }
+        ui.pressFeedback(nextBtn, pressDepthDp = 2)
+
+        controls.addView(prevBtn, LinearLayout.LayoutParams(ui.dp(26), ui.dp(30)).apply { rightMargin = ui.dp(4) })
+        controls.addView(npPlayBtn, LinearLayout.LayoutParams(ui.dp(32), ui.dp(34)).apply { rightMargin = ui.dp(4) })
+        controls.addView(nextBtn, LinearLayout.LayoutParams(ui.dp(26), ui.dp(30)))
+        ticket.addView(controls)
+        root.addView(ticket, ui.mw(0, 10))
+
+        // 4. Retro Hardware Bento Row: Spinning Mini Cassette + Floppy Disk Vault
         val bentoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-
-        fun makeStatCard(
-            marker: String,
-            label: String,
-            watermark: View,
-            onTap: () -> Unit
-        ): Triple<View, TextView, TextView> {
-            val card = FrameLayout(this).apply {
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onTap() }
-            }
-            ui.pressFeedback(card, pressDepthDp = 3)
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(16))
-            }
-            val topLine = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val markerTv = TextView(this).apply {
-                text = marker
-                textSize = 10f
-                typeface = pixelTypeface()
-                includeFontPadding = false
-            }
-            val lblTv = TextView(this).apply {
-                text = label
-                textSize = 9.5f
-                typeface = ui.font(true)
-                letterSpacing = 0.06f
-                includeFontPadding = false
-                setPadding(ui.dp(6), 0, 0, 0)
-            }
-            topLine.addView(markerTv)
-            topLine.addView(lblTv)
-            col.addView(topLine)
-
-            val valueTv = TextView(this).apply {
-                text = "—"
-                textSize = 24f
-                typeface = ui.font(true)
-                includeFontPadding = false
-                setPadding(0, ui.dp(8), 0, ui.dp(2))
-            }
-            val subTv = TextView(this).apply {
-                text = "Loading…"
-                textSize = 10.5f
-                typeface = ui.font(false)
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            col.addView(valueTv)
-            col.addView(subTv)
-            card.addView(col, FrameLayout.LayoutParams(ui.MATCH, ui.WRAP))
-
-            card.addView(
-                watermark,
-                FrameLayout.LayoutParams(ui.dp(26), ui.dp(22), Gravity.BOTTOM or Gravity.END).apply {
-                    rightMargin = ui.dp(12)
-                    bottomMargin = ui.dp(14)
-                }
-            )
-
-            binder.bind { p ->
-                val dc = DashboardColors.from(p)
-                card.background = dashboardCardDrawable(dc, 14, 4)
-                markerTv.setTextColor(dc.accent)
-                lblTv.setTextColor(dc.textDim)
-                valueTv.setTextColor(dc.text)
-                subTv.setTextColor(dc.textDim)
-                when (watermark) {
-                    is MiniBarIconView -> watermark.iconColor = dc.mutedIcon
-                    is MiniGalleryIconView -> watermark.iconColor = dc.mutedIcon
-                }
-            }
-            return Triple(card, valueTv, subTv)
+        miniCassette = MiniCassetteStatView(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { selectTab(AppTab.WRAPPED) }
         }
-
-        val todayCard = makeStatCard("01", "TODAY", MiniBarIconView(this, initDc.mutedIcon)) {
-            selectTab(AppTab.WRAPPED)
-        }
-        todayCountTv = todayCard.second
-        todaySubTv = todayCard.third
+        ui.pressFeedback(miniCassette, pressDepthDp = 3)
         bentoRow.addView(
-            todayCard.first,
-            LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { rightMargin = ui.dp(6) }
+            miniCassette,
+            LinearLayout.LayoutParams(0, ui.dp(116), 1.48f).apply { rightMargin = ui.dp(8) }
         )
 
-        val vaultCard = makeStatCard("02", "VAULT", MiniGalleryIconView(this, initDc.mutedIcon)) {
-            selectTab(AppTab.VAULT)
+        floppyVault = FloppyVaultCardView(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { selectTab(AppTab.VAULT) }
         }
-        vaultCountTv = vaultCard.second
-        vaultSubTv = vaultCard.third
+        ui.pressFeedback(floppyVault, pressDepthDp = 3)
         bentoRow.addView(
-            vaultCard.first,
-            LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply { leftMargin = ui.dp(6) }
+            floppyVault,
+            LinearLayout.LayoutParams(0, ui.dp(116), 1.0f)
         )
-        root.addView(bentoRow, ui.mw(0, 16))
+        root.addView(bentoRow, ui.mw(0, 12))
 
-        // 5. Recent Spins Horizontal Album Cover Strip (Real Vault Covers)
+        // 5. Recent Spins Horizontal Album Cover Strip
         val recentHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(10))
+            setPadding(ui.dp(2), 0, ui.dp(2), ui.dp(7))
         }
         val recentHeading = TextView(this).apply {
             text = "RECENT SPINS"
-            textSize = 11.5f
+            textSize = 11f
             typeface = pixelTypeface()
             includeFontPadding = false
         }
         recentHead.addView(recentHeading, LinearLayout.LayoutParams(0, ui.WRAP, 1f))
         val viewVaultLink = TextView(this).apply {
-            text = "OPEN VAULT ›"
+            text = "OPEN VAULT →"
             textSize = 9.5f
             typeface = ui.font(true)
             letterSpacing = 0.04f
             includeFontPadding = false
             isClickable = true
             isFocusable = true
-            setPadding(ui.dp(8), ui.dp(4), ui.dp(2), ui.dp(4))
+            setPadding(ui.dp(8), ui.dp(3), ui.dp(2), ui.dp(3))
             setOnClickListener { selectTab(AppTab.VAULT) }
         }
         recentHead.addView(viewVaultLink)
@@ -1492,36 +2226,23 @@ class MainActivity : Activity() {
 
         recentEmptyTv = TextView(this).apply {
             text = "Play songs to fill your recent album cover gallery."
-            textSize = 11.5f
+            textSize = 11f
             typeface = ui.font(false)
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(18))
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(15))
         }
-        root.addView(recentEmptyTv, ui.mw(0, 12))
+        root.addView(recentEmptyTv, ui.mw(0, 8))
 
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            recentHeading.setTextColor(dc.text)
-            viewVaultLink.setTextColor(dc.accent)
-            recentEmptyTv.setTextColor(dc.textDim)
-            recentEmptyTv.background = dashboardCardDrawable(dc, 12, 4)
-            for (i in 0 until recentRow.childCount) {
-                val slot = recentRow.getChildAt(i) as? LinearLayout ?: continue
-                (slot.getChildAt(0) as? HomeCoverTileView)?.applyPalette(dc)
-                (slot.getChildAt(1) as? TextView)?.setTextColor(dc.text)
-            }
-        }
-
-        // 6. Smart Collapsible Getting Started Section (auto-collapses into a sleek pill once 4/4 READY!)
+        // 6. System Ready Strip with Mini Game Boy Icon + Compact 4-Column Setup Tile Grid
         val setupSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, ui.dp(12), 0, 0)
+            setPadding(0, ui.dp(6), 0, 0)
         }
         val setupBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(16))
+            setPadding(ui.dp(10), ui.dp(8), ui.dp(12), ui.dp(12))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -1533,18 +2254,10 @@ class MainActivity : Activity() {
         }
         ui.pressFeedback(setupBar, pressDepthDp = 2)
 
-        val barIconWrap = FrameLayout(this)
-        setupBarIconTv = TextView(this).apply {
-            text = "✓"
-            textSize = 14f
-            typeface = ui.font(true)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-        }
-        barIconWrap.addView(setupBarIconTv, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH, Gravity.CENTER))
+        gameBoyIcon = MiniGameBoyIconView(this)
         setupBar.addView(
-            barIconWrap,
-            LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(12) }
+            gameBoyIcon,
+            LinearLayout.LayoutParams(ui.dp(34), ui.dp(38)).apply { rightMargin = ui.dp(10) }
         )
 
         val barCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1555,11 +2268,11 @@ class MainActivity : Activity() {
             includeFontPadding = false
         }
         setupBarSubTv = TextView(this).apply {
-            text = "4 of 4 checks complete"
-            textSize = 10.5f
+            text = "4 of 4 checks complete · tap to view"
+            textSize = 9.5f
             typeface = ui.font(false)
             includeFontPadding = false
-            setPadding(0, ui.dp(3), 0, 0)
+            setPadding(0, ui.dp(2), 0, 0)
         }
         barCopy.addView(setupBarLabelTv)
         barCopy.addView(setupBarSubTv)
@@ -1574,8 +2287,8 @@ class MainActivity : Activity() {
             View(this).also { pip ->
                 pipRow.addView(
                     pip,
-                    LinearLayout.LayoutParams(ui.dp(7), ui.dp(7)).apply {
-                        if (idx < 3) rightMargin = ui.dp(4)
+                    LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply {
+                        if (idx < 3) rightMargin = ui.dp(3)
                     }
                 )
             }
@@ -1583,54 +2296,91 @@ class MainActivity : Activity() {
         setupBar.addView(pipRow)
 
         setupToggleTv = TextView(this).apply {
-            text = "▾"
-            textSize = 14f
+            text = "›"
+            textSize = 16f
             typeface = ui.font(true)
             includeFontPadding = false
         }
         setupBar.addView(setupToggleTv)
-        setupSection.addView(setupBar, ui.mw(0, 10))
+        setupSection.addView(setupBar, ui.mw(0, 8))
 
-        // Hidden-by-default count TextView retained for clean compatibility
-        setupCount = TextView(this).apply {
-            textSize = 10f
-            typeface = ui.font(true)
-            includeFontPadding = false
-            visibility = View.GONE
-        }
-
+        setupChecks = mutableListOf()
         setupDrawer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.VISIBLE
         }
 
-        setupProgressTrack = FrameLayout(this)
-        setupProgressFill = View(this)
-        setupProgressTrack.addView(setupProgressFill, FrameLayout.LayoutParams(0, ui.dp(6)))
-        setupDrawer.addView(setupProgressTrack, ui.mw(0, 12))
+        fun compactTile(emoji: String, label: String, doneFn: () -> Boolean, onTap: () -> Unit): View {
+            val card = FrameLayout(this).apply {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onTap() }
+            }
+            ui.pressFeedback(card, pressDepthDp = 2)
+            val inner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(12))
+            }
+            val iconTv = TextView(this).apply {
+                text = emoji
+                textSize = 20f
+                gravity = Gravity.CENTER
+            }
+            val lblTv = TextView(this).apply {
+                text = label
+                textSize = 8.2f
+                typeface = ui.font(true)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                includeFontPadding = false
+                setPadding(0, ui.dp(4), 0, 0)
+            }
+            inner.addView(iconTv)
+            inner.addView(lblTv)
+            card.addView(inner, FrameLayout.LayoutParams(ui.MATCH, ui.WRAP))
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        row1.addView(
-            setupCard(
-                "🔔",
-                "Notifications",
-                "Allow Coverwall to detect what's playing",
-                { notifOn() }
-            ) {
+            val check = TextView(this).apply {
+                text = "✓"
+                textSize = 8.5f
+                typeface = ui.font(true)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }
+            card.addView(
+                check,
+                FrameLayout.LayoutParams(ui.dp(15), ui.dp(15), Gravity.TOP or Gravity.END).apply {
+                    topMargin = ui.dp(5)
+                    rightMargin = ui.dp(5)
+                }
+            )
+            val tile = Tile(check, doneFn)
+            tiles.add(tile)
+            setupChecks.add(check)
+
+            binder.bind { p ->
+                val dc = DashboardColors.from(p)
+                card.background = makeDashboardCardDrawable(dc, ui::dp, resources.displayMetrics.density, 10, 3)
+                lblTv.setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
+                check.text = if (tile.isDone) "✓" else "!"
+                check.setTextColor(if (tile.isDone) dc.greenInk else dc.pendingInk)
+                check.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (tile.isDone) dc.greenDone else dc.trackBg)
+                    cornerRadius = ui.dp(99).toFloat()
+                }
+            }
+            return card
+        }
+
+        val items = listOf(
+            Triple("🔔", "Notifications") { notifOn() } to {
                 startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
             },
-            gridLp()
-        )
-        row1.addView(
-            setupCard(
-                "🔋",
-                "Battery",
-                "Allow background playback detection",
-                {
-                    (getSystemService(Context.POWER_SERVICE) as PowerManager)
-                        .isIgnoringBatteryOptimizations(packageName)
-                }
-            ) {
+            Triple("🔋", "Battery") {
+                (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .isIgnoringBatteryOptimizations(packageName)
+            } to {
                 startActivity(
                     Intent(
                         Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -1638,108 +2388,119 @@ class MainActivity : Activity() {
                     )
                 )
             },
-            gridLp()
+            Triple("🖼️", "Default Img") { File(filesDir, "default.jpg").exists() } to { pickImage() },
+            Triple("✨", "Wallpaper") { isLiveWallpaperOn() } to { openLiveWallpaperPicker() }
         )
-        setupDrawer.addView(row1, ui.mw())
-
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        row2.addView(
-            setupCard(
-                "🖼️",
-                "Default image",
-                "Pick the fallback artwork when music stops",
-                { File(filesDir, "default.jpg").exists() }
-            ) {
-                pickImage()
-            },
-            gridLp()
-        )
-        row2.addView(
-            setupCard(
-                "✨",
-                "Live wallpaper",
-                "Set Coverwall on your Home and Lock screens",
-                { isLiveWallpaperOn() }
-            ) {
-                openLiveWallpaperPicker()
-            },
-            gridLp()
-        )
-        setupDrawer.addView(row2, ui.mw())
+        items.forEachIndexed { idx, (meta, act) ->
+            setupDrawer.addView(
+                compactTile(meta.first, meta.second, meta.third, act),
+                LinearLayout.LayoutParams(0, ui.WRAP, 1f).apply {
+                    if (idx < items.size - 1) rightMargin = ui.dp(6)
+                }
+            )
+        }
         setupSection.addView(setupDrawer, ui.mw())
+        root.addView(setupSection, ui.mw())
 
         binder.bind { p ->
             val dc = DashboardColors.from(p)
-            setupBar.background = dashboardCardDrawable(dc, 14, 4)
+            brandWordmark.imageTintList = android.content.res.ColorStateList.valueOf(dc.text)
+            gearGlyph.iconColor = dc.text
+            statusPill.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(mixArgb(dc.cardFill, dc.bgTop, 0.14f))
+                cornerRadius = ui.dp(999).toFloat()
+                setStroke((1.3f * resources.displayMetrics.density).toInt().coerceAtLeast(2), dc.cardStroke)
+            }
+            headerStatusText.setTextColor(dc.text)
+            val isLive = isLiveWallpaperOn()
+            headerStatusDot.dotColor = when {
+                isLive && hasNowPlaying -> 0xFF42C759.toInt()
+                isLive -> dc.accent
+                else -> dc.pendingInk
+            }
+            headerStatusDot.active = isLive && hasNowPlaying
+            headerStatusText.text = when {
+                isLive && hasNowPlaying -> "LIVE"
+                isLive -> "READY"
+                else -> "SET UP"
+            }
+
+            heroShelf.applyPalette(dc)
+
+            ticket.background = makeTicketCardDrawable(dc, ui::dp, resources.displayMetrics.density)
+            val ticketInk = if (dc.dark) dc.text else 0xFF16212E.toInt()
+            val ticketDim = if (dc.dark) dc.textDim else 0xFF565E68.toInt()
+            val ctrlCol = if (dc.dark) dc.accent else mixArgb(dc.accent, 0xFF8C4C28.toInt(), 0.42f)
+            npCover.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(dc.iconWellFill)
+                cornerRadius = ui.dp(8).toFloat()
+                setStroke(ui.dp(1), dc.cardStroke)
+            }
+            npTitle.setTextColor(ticketInk)
+            npArtist.setTextColor(ticketDim)
+            npPosTv.setTextColor(ticketDim)
+            npDurTv.setTextColor(ticketDim)
+            heroEq.accent = ctrlCol
+            heroEq.inactiveColor = mixArgb(if (dc.dark) dc.cardFill else 0xFFF8F2E6.toInt(), ticketDim, 0.35f)
+            npSeek.progressTintList = android.content.res.ColorStateList.valueOf(ctrlCol)
+            npSeek.thumbTintList = android.content.res.ColorStateList.valueOf(ctrlCol)
+            npSeek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(mixArgb(ticketDim, dc.bgTop, 0.55f))
+            ticketDiv.setBackgroundColor(mixArgb(ticketInk, if (dc.dark) dc.cardFill else 0xFFF8F2E6.toInt(), 0.72f))
+
+            val miniBtnBg = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dc.dark) dc.iconWellFill else 0xFFFFFFFF.toInt())
+                cornerRadius = ui.dp(6).toFloat()
+                setStroke(ui.dp(1), dc.cardStroke)
+            }
+            prevBtn.background = miniBtnBg
+            nextBtn.background = miniBtnBg.constantState?.newDrawable()?.mutate() ?: miniBtnBg
+            prevIcon.iconColor = ticketInk
+            nextIcon.iconColor = ticketInk
+
+            npPlayBtn.background = android.graphics.drawable.LayerDrawable(
+                arrayOf(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(mixArgb(ctrlCol, 0xFF0E1722.toInt(), 0.50f))
+                        cornerRadius = ui.dp(7).toFloat()
+                    },
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(ctrlCol)
+                        cornerRadius = ui.dp(7).toFloat()
+                        setStroke(ui.dp(1), 0xFF16212E.toInt())
+                    }
+                )
+            ).apply { setLayerInset(1, 0, 0, 0, ui.dp(2)) }
+            npPlayIcon.iconColor = if (dc.dark) dc.onAccent else 0xFFFFFFFF.toInt()
+            npPlayIcon.kind = if (ArtState.now.isPlaying) 2 else 3
+
+            miniCassette.update(dc, todayMinutesCached, todayPlaysCached)
+            floppyVault.update(dc, vaultCountCached)
+
+            recentHeading.setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
+            viewVaultLink.setTextColor(if (dc.dark) dc.accent else 0xFF16212E.toInt())
+            recentEmptyTv.setTextColor(dc.textDim)
+            recentEmptyTv.background = dashboardCardDrawable(dc, 12, 4)
+            for (i in 0 until recentRow.childCount) {
+                val slot = recentRow.getChildAt(i) as? LinearLayout ?: continue
+                (slot.getChildAt(0) as? HomeCoverTileView)?.applyPalette(dc)
+                (slot.getChildAt(1) as? TextView)?.setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
+            }
+
+            setupBar.background = makeDashboardCardDrawable(dc, ui::dp, resources.displayMetrics.density, 12, 4)
             val allReady = tiles.isNotEmpty() && tiles.all { it.isDone }
-            barIconWrap.background = ui.rounded(if (allReady) dc.greenDone else dc.tipBg, 9)
-            setupBarIconTv.setTextColor(if (allReady) dc.greenInk else dc.accent)
-            setupBarIconTv.text = if (allReady) "✓" else "!"
-            setupBarLabelTv.setTextColor(dc.text)
+            gameBoyIcon.update(dc, allReady)
+            setupBarLabelTv.setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
             setupBarSubTv.setTextColor(dc.textDim)
-            setupToggleTv.setTextColor(dc.accent)
-            setupProgressTrack.background = ui.rounded(dc.trackBg, 6)
-            setupProgressFill.background = ui.rounded(dc.accent, 6)
+            setupToggleTv.setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
             setupPips.forEachIndexed { i, pip ->
                 val done = tiles.getOrNull(i)?.isDone == true
                 pip.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (done) dc.greenDone else dc.trackBg)
-                    cornerRadius = ui.dp(99).toFloat()
-                    setStroke(ui.dp(1), if (done) mixArgb(dc.greenDone, dc.cardStroke, 0.35f) else dc.iconWellStroke)
+                    setColor(if (done) 0xFF69C94A.toInt() else dc.trackBg)
+                    cornerRadius = ui.dp(2).toFloat()
+                    setStroke(ui.dp(1), 0xFF16212E.toInt())
                 }
             }
-            updateSetupProgressBar()
         }
-        root.addView(setupSection, ui.mw())
-
-        // 7. Compact Live Wallpaper Tip Footer
-        val leftSparkle = SparkleGlyphView(this, initDc.accent)
-        val rightSparkle = SparkleGlyphView(this, initDc.accent)
-        val tipRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, ui.dp(14), 0, ui.dp(6))
-        }
-        tipRow.addView(
-            leftSparkle,
-            LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)).apply { rightMargin = ui.dp(10) }
-        )
-        val tipBadge = TextView(this).apply {
-            text = "LIVE WALLPAPER TIP"
-            textSize = 9f
-            typeface = ui.font(true)
-            letterSpacing = 0.08f
-            includeFontPadding = false
-            setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6))
-        }
-        tipRow.addView(tipBadge)
-        tipRow.addView(
-            rightSparkle,
-            LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)).apply { leftMargin = ui.dp(10) }
-        )
-        root.addView(tipRow, ui.mw())
-
-        val tip = TextView(this).apply {
-            text = "Apply to both Home and Lock screen · default art returns when paused."
-            textSize = 10.5f
-            typeface = ui.font(false)
-            setLineSpacing(0f, 1.18f)
-            gravity = Gravity.CENTER
-            setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(6))
-        }
-        binder.bind { p ->
-            val dc = DashboardColors.from(p)
-            leftSparkle.iconColor = dc.accent
-            rightSparkle.iconColor = dc.accent
-            tipBadge.setTextColor(dc.accent)
-            tipBadge.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(dc.tipBg)
-                cornerRadius = ui.dp(999).toFloat()
-                setStroke(ui.dp(1), dc.accent)
-            }
-            tip.setTextColor(dc.textDim)
-        }
-        root.addView(tip)
 
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -2053,20 +2814,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun updateSetupProgressBar() {
-        if (!::setupProgressTrack.isInitialized || !::setupProgressFill.isInitialized) return
-        if (setupProgressTrack.width <= 0) {
-            setupProgressTrack.post { updateSetupProgressBar() }
-            return
-        }
-        val ready = tiles.count { it.isDone }
-        setupProgressFill.layoutParams = FrameLayout.LayoutParams(
-            setupProgressTrack.width * ready / tiles.size.coerceAtLeast(1),
-            ui.dp(6),
-            Gravity.START
-        )
-    }
-
     private fun updateSetupDrawerUi() {
         if (!::setupDrawer.isInitialized) return
         val ready = tiles.count { it.isDone }
@@ -2079,8 +2826,40 @@ class MainActivity : Activity() {
             "$ready of $total checks done · ${total - ready} left"
         }
         setupDrawer.visibility = if (setupExpanded) View.VISIBLE else View.GONE
-        setupToggleTv.text = if (setupExpanded) "▴" else "▾"
-        if (setupExpanded) updateSetupProgressBar()
+        setupToggleTv.text = if (setupExpanded) "⌄" else "›"
+    }
+
+    private fun startProgressTicker() {
+        if (progressTick != null) return
+        val r = object : Runnable {
+            override fun run() {
+                if (!isFinishing && !isDestroyed && ::npSeek.isInitialized && !isUserSeeking) {
+                    val n = ArtState.now
+                    val dur = n.durationMs
+                    if (dur > 0L && n.title.isNotBlank()) {
+                        val pos = n.estimatedPositionMs()
+                        npSeek.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
+                        npPosTv.text = formatTrackDuration(pos)
+                        npDurTv.text = formatTrackDuration(dur)
+                    } else {
+                        npSeek.progress = 0
+                        npPosTv.text = "0:00"
+                        npDurTv.text = "0:00"
+                    }
+                    if (::npPlayIcon.isInitialized) {
+                        npPlayIcon.kind = if (n.isPlaying) 2 else 3
+                    }
+                }
+                progressHandler.postDelayed(this, 500L)
+            }
+        }
+        progressTick = r
+        progressHandler.post(r)
+    }
+
+    private fun stopProgressTicker() {
+        progressTick?.let { progressHandler.removeCallbacks(it) }
+        progressTick = null
     }
 
     private fun refreshHomeStats() {
@@ -2120,32 +2899,21 @@ class MainActivity : Activity() {
             for (item in recent) {
                 thumbs.add(item to WallpaperVault.loadThumbnail(item, thumbPx))
             }
-            val autoSave = WallpaperVault.autoSaveEnabled(ctx)
 
             runOnUiThread {
-                if (isFinishing || isDestroyed || !::todayCountTv.isInitialized) return@runOnUiThread
-                todayCountTv.text = todayPlays.toString()
-                val mins = (todayMs / 60_000L).toInt()
-                todaySubTv.text = when {
-                    todayPlays == 0 -> "No plays yet today"
-                    mins >= 60 -> "${mins / 60}h ${mins % 60}m listened"
-                    mins > 0 -> "$mins min listened"
-                    else -> if (todayPlays == 1) "1 track spun" else "$todayPlays tracks spun"
-                }
-
-                vaultCountTv.text = vaultItems.size.toString()
-                vaultSubTv.text = when {
-                    vaultItems.isEmpty() -> "No saved covers yet"
-                    autoSave -> "Auto-save active"
-                    else -> "Saved album covers"
-                }
+                if (isFinishing || isDestroyed || !::miniCassette.isInitialized) return@runOnUiThread
+                val dc = DashboardColors.from(ThemeManager.shown)
+                todayMinutesCached = (todayMs / 60_000L).toInt()
+                todayPlaysCached = todayPlays
+                vaultCountCached = vaultItems.size
+                miniCassette.update(dc, todayMinutesCached, todayPlaysCached)
+                floppyVault.update(dc, vaultCountCached)
 
                 recentRow.removeAllViews()
                 if (thumbs.isEmpty()) {
                     recentEmptyTv.visibility = View.VISIBLE
                 } else {
                     recentEmptyTv.visibility = View.GONE
-                    val dc = DashboardColors.from(ThemeManager.shown)
                     thumbs.forEachIndexed { idx, (item, bmp) ->
                         val slot = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
@@ -2159,23 +2927,23 @@ class MainActivity : Activity() {
                             applyPalette(dc)
                             setBitmap(bmp)
                         }
-                        slot.addView(tile, LinearLayout.LayoutParams(ui.dp(72), ui.dp(72)))
+                        slot.addView(tile, LinearLayout.LayoutParams(ui.dp(66), ui.dp(66)))
                         val name = TextView(this).apply {
                             text = item.title.ifBlank { item.album.ifBlank { "Cover" } }
-                            textSize = 9.5f
+                            textSize = 9f
                             typeface = ui.font(true)
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
                             includeFontPadding = false
-                            setTextColor(dc.text)
-                            setPadding(ui.dp(2), ui.dp(5), ui.dp(2), 0)
+                            setTextColor(if (dc.dark) dc.text else 0xFF16212E.toInt())
+                            setPadding(ui.dp(2), ui.dp(4), ui.dp(2), 0)
                         }
-                        slot.addView(name, LinearLayout.LayoutParams(ui.dp(72), ui.WRAP))
+                        slot.addView(name, LinearLayout.LayoutParams(ui.dp(66), ui.WRAP))
                         recentRow.addView(
                             slot,
                             LinearLayout.LayoutParams(ui.WRAP, ui.WRAP).apply {
-                                if (idx < thumbs.size - 1) rightMargin = ui.dp(10)
+                                if (idx < thumbs.size - 1) rightMargin = ui.dp(9)
                             }
                         )
                     }
@@ -2196,73 +2964,49 @@ class MainActivity : Activity() {
         lastRenderedTrack = trackKey
 
         hasNowPlaying = a != null && n.title.isNotBlank()
-        heroArt.setArtwork(if (hasNowPlaying) a else null)
-        heroEq.setPlaying(hasNowPlaying)
-        npEyebrow.text = if (hasNowPlaying) "NOW PLAYING" else "STANDBY"
+        if (::heroShelf.isInitialized) heroShelf.setState(if (hasNowPlaying) a else null, hasNowPlaying && n.isPlaying)
+        if (::heroEq.isInitialized) heroEq.setPlaying(hasNowPlaying && n.isPlaying)
+        if (::npCover.isInitialized) {
+            if (hasNowPlaying) npCover.setImageBitmap(a) else npCover.setImageDrawable(null)
+        }
+        if (::npPlayIcon.isInitialized) npPlayIcon.kind = if (n.isPlaying) 2 else 3
 
         if (trackChanged) {
-            listOf(npTitle, npArtist).forEach { label ->
-                label.animate().cancel()
-                label.animate().alpha(0f).translationY(ui.dp(5).toFloat())
-                    .setDuration(90L)
-                    .withEndAction {
-                        if (label === npTitle) {
-                            label.text = if (hasNowPlaying) n.title else "Nothing playing"
-                        } else {
-                            label.text = if (hasNowPlaying) artistSubtitle(n)
-                            else "Play a song on Spotify"
-                        }
-                        label.animate().alpha(1f).translationY(0f)
-                            .setDuration(220L)
-                            .setInterpolator(ui.easeOut())
-                            .start()
-                    }.start()
-            }
+            npTitle.text = if (hasNowPlaying) n.title else "Nothing playing"
+            npArtist.text = if (hasNowPlaying) artistSubtitle(n) else "Play a song on Spotify"
         } else if (!hasNowPlaying) {
             npTitle.text = "Nothing playing"
             npArtist.text = "Play a song on Spotify"
+        }
+        if (::npSeek.isInitialized && !isUserSeeking) {
+            val dur = n.durationMs
+            if (dur > 0L && hasNowPlaying) {
+                val pos = n.estimatedPositionMs()
+                npSeek.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
+                npPosTv.text = formatTrackDuration(pos)
+                npDurTv.text = formatTrackDuration(dur)
+            } else {
+                npSeek.progress = 0
+                npPosTv.text = "0:00"
+                npDurTv.text = "0:00"
+            }
         }
         binder.reapply()
     }
 
     private fun refresh() {
         notifState = notifOn()
-
         var ready = 0
         for (t in tiles) {
             t.isDone = t.done()
-            t.chip.text = if (t.isDone) "DONE ✓" else "SET UP"
+            t.chip.text = if (t.isDone) "✓" else "!"
             if (t.isDone) ready++
         }
-
-        if (!setupUserToggled) {
-            setupExpanded = ready < tiles.size
-        }
+        if (!setupUserToggled) setupExpanded = true
         updateSetupDrawerUi()
-
         if (screen == null) applyHomeBars()
-
-        val dc = DashboardColors.from(ThemeManager.shown)
-        val countPrefix = "$ready / ${tiles.size}"
-        val countFull = "$countPrefix READY"
-        val countSpan = SpannableString(countFull).apply {
-            setSpan(
-                ForegroundColorSpan(dc.accent),
-                0,
-                countPrefix.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            setSpan(
-                ForegroundColorSpan(dc.text),
-                countPrefix.length,
-                countFull.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        setupCount.text = countSpan
         refreshHomeStats()
         homeView?.post { binder.reapply() }
-
         binder.reapply()
     }
 
@@ -2319,6 +3063,7 @@ class MainActivity : Activity() {
         ArtState.listeners.add(artListener)
         updateNowPlaying()
         refresh()
+        startProgressTicker()
 
         if (notifOn()) {
             NotificationListenerService.requestRebind(
@@ -2329,6 +3074,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        stopProgressTicker()
         if (::heroEq.isInitialized) heroEq.setPlaying(false)
         binder.detach()
         screen?.detach()
@@ -2336,6 +3082,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopProgressTicker()
         homeDataExec.shutdownNow()
         super.onDestroy()
     }
