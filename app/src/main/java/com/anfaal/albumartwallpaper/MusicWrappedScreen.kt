@@ -515,44 +515,24 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
             letterSpacing = 0.10f; setPadding(ui.dp(2), ui.dp(14), 0, ui.dp(10))
         })
 
-        val hero = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-            ui.glassBg(this, 18, true)
-        }
-        hero.addView(ui.label("TOTAL LISTENING TIME", 10f, Role.ACCENT, true).apply {
-            letterSpacing = 0.12f
-        })
-        val durationLabel = ui.label(formatDuration(data.duration), 34f, Role.TEXT, true).apply {
-            typeface = ui.font(true)
-            setPadding(0, ui.dp(8), 0, ui.dp(4))
-        }
-        hero.addView(durationLabel)
-        val heroFooter = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val playsLabel = ui.label("◈  ${data.plays} QUALIFYING PLAYS", 11f, Role.DIM, true)
-        heroFooter.addView(playsLabel)
-        hero.addView(heroFooter, LinearLayout.LayoutParams(ui.MATCH, ui.WRAP).apply {
-            topMargin = ui.dp(6)
-        })
+        val cassette = CassetteListeningCardView(
+            act,
+            totalDurationMs = data.duration,
+            plays = data.plays,
+            animateCount = animateData && (data.duration > 0L || data.plays > 0)
+        )
+        binder.bind { p -> cassette.applyPalette(p) }
         if (animateData && (data.duration > 0L || data.plays > 0)) {
-            val ease = ui.easeOut()
             val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 520L
-                startDelay = 90L
-                interpolator = ease
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    durationLabel.text = formatDuration((data.duration * t).toLong())
-                    playsLabel.text = "◈  ${(data.plays * t + 0.5f).toInt()} QUALIFYING PLAYS"
-                }
+                duration = 700L
+                startDelay = 80L
+                interpolator = ui.easeOut()
+                addUpdateListener { cassette.countProgress = it.animatedValue as Float }
                 start()
             }
             heroAnimators.add(anim)
         }
-        body.addView(hero)
+        body.addView(cassette, LinearLayout.LayoutParams(ui.MATCH, ui.dp(208)))
 
         // Tappable comparison card against the immediately preceding period (e.g. Dec 2026 vs Jan 2027)
         val cmp = data.comparison
@@ -1144,5 +1124,416 @@ class MusicWrappedScreen(private val act: Activity, private val onClose: () -> U
         val minutes = (ms / 60000L).coerceAtLeast(0)
         val hours = minutes / 60
         return if (hours > 0) String.format(Locale.getDefault(), "%dh %02dm", hours, minutes % 60) else "${minutes}m"
+    }
+}
+
+private class CassetteListeningCardView(
+    context: android.content.Context,
+    private val totalDurationMs: Long,
+    private val plays: Int,
+    animateCount: Boolean
+) : View(context) {
+
+    var countProgress: Float = if (animateCount) 0f else 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+
+    private var pal: AppPalette = ThemeManager.shown
+    private var dc: DashboardColors = DashboardColors.from(pal)
+    private var ticker: Runnable? = null
+    private var running = false
+    private val startMs = android.os.SystemClock.uptimeMillis()
+
+    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.FILL
+    }
+    private val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    private val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private val path = android.graphics.Path()
+
+    private val pixelFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/PressStart2P-Regular.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+    }
+    private val boldFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/Poppins-SemiBold.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+    private val medFont: android.graphics.Typeface = try {
+        android.graphics.Typeface.createFromAsset(context.assets, "fonts/Poppins-Medium.ttf")
+    } catch (_: Exception) {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+
+    fun applyPalette(p: AppPalette) {
+        pal = p
+        dc = DashboardColors.from(p)
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (running) return
+        running = true
+        val r = object : Runnable {
+            override fun run() {
+                if (!running || !isAttachedToWindow) {
+                    running = false
+                    return
+                }
+                invalidate()
+                postDelayed(this, 33L)
+            }
+        }
+        ticker = r
+        postDelayed(r, 33L)
+    }
+
+    override fun onDetachedFromWindow() {
+        running = false
+        ticker?.let { removeCallbacks(it) }
+        ticker = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawScrew(canvas: android.graphics.Canvas, cx: Float, cy: Float, r: Float, shellDark: Int) {
+        fill.color = mixArgb(shellDark, 0xFFCFD6DC.toInt(), 0.72f)
+        canvas.drawCircle(cx, cy, r, fill)
+        stroke.color = shellDark
+        stroke.strokeWidth = r * 0.22f
+        canvas.drawCircle(cx, cy, r, stroke)
+        val cross = r * 0.48f
+        canvas.drawLine(cx - cross, cy - cross * 0.1f, cx + cross, cy + cross * 0.1f, stroke)
+        canvas.drawLine(cx - cross * 0.1f, cy - cross, cx + cross * 0.1f, cy + cross, stroke)
+    }
+
+    private fun drawReel(
+        canvas: android.graphics.Canvas,
+        cx: Float,
+        cy: Float,
+        outerR: Float,
+        innerR: Float,
+        angleDeg: Float,
+        hubBg: Int,
+        reelCream: Int,
+        darkInk: Int
+    ) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(angleDeg)
+
+        fill.color = hubBg
+        canvas.drawCircle(0f, 0f, outerR * 1.18f, fill)
+        fill.color = reelCream
+        canvas.drawCircle(0f, 0f, outerR, fill)
+        stroke.color = darkInk
+        stroke.strokeWidth = outerR * 0.08f
+        canvas.drawCircle(0f, 0f, outerR, stroke)
+
+        fill.color = darkInk
+        canvas.drawCircle(0f, 0f, innerR, fill)
+
+        // 6 sprocket teeth
+        fill.color = reelCream
+        for (i in 0 until 6) {
+            val a = Math.toRadians((i * 60).toDouble())
+            val tx = (kotlin.math.cos(a) * innerR * 0.88f).toFloat()
+            val ty = (kotlin.math.sin(a) * innerR * 0.88f).toFloat()
+            canvas.save()
+            canvas.translate(tx, ty)
+            canvas.rotate((i * 60).toFloat())
+            val tw = innerR * 0.30f
+            val th = innerR * 0.22f
+            canvas.drawRect(-tw, -th, tw, th, fill)
+            canvas.restore()
+        }
+        canvas.restore()
+    }
+
+    private fun formatDur(ms: Long): String {
+        val m = (ms / 60000L).coerceAtLeast(0L)
+        val h = m / 60L
+        return if (h > 0L) String.format(Locale.getDefault(), "%dh %02dm", h, m % 60L) else "${m}m"
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val d = resources.displayMetrics.density
+        val tSec = (android.os.SystemClock.uptimeMillis() - startMs) / 1000f
+
+        // Theme-adaptive retro cassette colors
+        val shell = if (dc.dark) mixArgb(dc.bgTop, 0xFF284863.toInt(), 0.56f) else 0xFF2D5573.toInt()
+        val shellDark = mixArgb(shell, 0xFF0A1622.toInt(), 0.55f)
+        val shellLight = mixArgb(shell, 0xFF8AB0CC.toInt(), 0.25f)
+        val labelCream = if (dc.dark) mixArgb(dc.text, 0xFFF4ECDA.toInt(), 0.78f) else 0xFFF8F0DE.toInt()
+        val windowDark = mixArgb(shellDark, 0xFF0B1420.toInt(), 0.65f)
+        val lowerBand = mixArgb(shell, 0xFF0F2131.toInt(), 0.58f)
+        val stripeCol = if (dc.dark) dc.accent else mixArgb(dc.accent, 0xFF934824.toInt(), 0.35f)
+        val waveWarm = mixArgb(stripeCol, 0xFFF3C68F.toInt(), 0.55f)
+        val borderCol = mixArgb(shellDark, 0xFF050B11.toInt(), 0.45f)
+
+        val shadowOff = 4.5f * d
+        val strokeW = 2f * d
+        val pad = strokeW * 0.5f + 0.5f * d
+        val ch = h - shadowOff - pad * 2f
+        val cw = w - pad * 2f
+        if (cw <= 0f || ch <= 0f) return
+        val outerR = 14f * d
+
+        // Hard offset shadow
+        rect.set(pad, pad + shadowOff, pad + cw, pad + ch + shadowOff)
+        fill.color = dc.cardShadow
+        canvas.drawRoundRect(rect, outerR, outerR, fill)
+
+        // Outer cassette body
+        val bodyRect = android.graphics.RectF(pad, pad, pad + cw, pad + ch)
+        fill.color = shell
+        canvas.drawRoundRect(bodyRect, outerR, outerR, fill)
+
+        // Top highlight rim
+        stroke.color = shellLight
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawLine(bodyRect.left + outerR, bodyRect.top + 2.2f * d, bodyRect.right - outerR, bodyRect.top + 2.2f * d, stroke)
+
+        // Inner label card (cream top + dark lower stats band)
+        val labelMarginX = 18f * d
+        val labelTop = bodyRect.top + 11f * d
+        val labelBottom = bodyRect.bottom - 31f * d
+        val labelRect = android.graphics.RectF(bodyRect.left + labelMarginX, labelTop, bodyRect.right - labelMarginX, labelBottom)
+        val labelR = 9f * d
+        val splitY = labelTop + (labelBottom - labelTop) * 0.67f
+
+        val save = canvas.save()
+        path.reset()
+        path.addRoundRect(labelRect, labelR, labelR, android.graphics.Path.Direction.CW)
+        canvas.clipPath(path)
+
+        fill.color = labelCream
+        canvas.drawRect(labelRect.left, labelRect.top, labelRect.right, splitY, fill)
+        fill.color = lowerBand
+        canvas.drawRect(labelRect.left, splitY, labelRect.right, labelRect.bottom, fill)
+
+        // Double retro stripes flanking the tape window
+        val winCy = labelTop + (splitY - labelTop) * 0.64f
+        val stripeH = 6.5f * d
+        fill.color = stripeCol
+        canvas.drawRect(labelRect.left, winCy - stripeH * 1.4f, labelRect.right, winCy - stripeH * 0.4f, fill)
+        canvas.drawRect(labelRect.left, winCy + stripeH * 0.4f, labelRect.right, winCy + stripeH * 1.4f, fill)
+        canvas.restoreToCount(save)
+
+        stroke.color = borderCol
+        stroke.strokeWidth = 1.5f * d
+        canvas.drawRoundRect(labelRect, labelR, labelR, stroke)
+
+        // Label header row: mini animated eq | TOTAL LISTENING TIME | MUSIC LOG pill
+        val headCy = labelTop + 17f * d
+        val miniBarX = labelRect.left + 12f * d
+        for (i in 0 until 6) {
+            val wave = (kotlin.math.sin((tSec * (2.6f + i * 0.45f) + i * 0.9f).toDouble()) + 1.0) * 0.5
+            val bh = (4f + 9f * wave.toFloat()) * d
+            fill.color = if (i % 2 == 0) stripeCol else waveWarm
+            canvas.drawRoundRect(
+                android.graphics.RectF(miniBarX + i * 4.2f * d, headCy + 6f * d - bh, miniBarX + i * 4.2f * d + 2.8f * d, headCy + 6f * d),
+                1.2f * d, 1.2f * d, fill
+            )
+        }
+        fill.color = 0x5514161A
+        canvas.drawRect(miniBarX + 32f * d, headCy - 7f * d, miniBarX + 33.4f * d, headCy + 7f * d, fill)
+
+        // MUSIC LOG pill on right
+        val pillTxt = "♫ MUSIC LOG"
+        text.typeface = boldFont
+        text.textSize = 7.4f * d
+        text.textAlign = android.graphics.Paint.Align.CENTER
+        text.letterSpacing = 0.05f
+        val pillW = text.measureText(pillTxt) + 16f * d
+        val pillH = 16.5f * d
+        val pillRect = android.graphics.RectF(labelRect.right - 10f * d - pillW, headCy - pillH * 0.5f, labelRect.right - 10f * d, headCy + pillH * 0.5f)
+        fill.color = stripeCol
+        canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, fill)
+        text.color = if (pal.dark && ((stripeCol shr 16 and 255) * 0.299 + (stripeCol shr 8 and 255) * 0.587 + (stripeCol and 255) * 0.114) > 155) 0xFF14161A.toInt() else 0xFFFFFFFF.toInt()
+        canvas.drawText(pillTxt, pillRect.centerX(), pillRect.centerY() + 2.6f * d, text)
+
+        // TOTAL LISTENING TIME title
+        text.typeface = boldFont
+        text.textSize = 9.2f * d
+        text.letterSpacing = 0.08f
+        text.color = 0xFF18222E.toInt()
+        text.textAlign = android.graphics.Paint.Align.LEFT
+        canvas.drawText("TOTAL LISTENING TIME", miniBarX + 41f * d, headCy + 3.2f * d, text)
+
+        // Center dark recessed tape window housing 2 spinning reels + glowing pixel duration
+        val winMargin = labelRect.width() * 0.065f
+        val winH = 52f * d
+        val winRect = android.graphics.RectF(labelRect.left + winMargin, winCy - winH * 0.5f, labelRect.right - winMargin, winCy + winH * 0.5f)
+        val winR = winH * 0.5f
+        fill.color = shellDark
+        canvas.drawRoundRect(winRect, winR, winR, fill)
+        stroke.color = borderCol
+        stroke.strokeWidth = 1.6f * d
+        canvas.drawRoundRect(winRect, winR, winR, stroke)
+
+        val innerRect = android.graphics.RectF(winRect.left + 48f * d, winRect.top + 6f * d, winRect.right - 48f * d, winRect.bottom - 6f * d)
+        fill.color = windowDark
+        canvas.drawRoundRect(innerRect, 6f * d, 6f * d, fill)
+
+        // Subtle glowing horizontal scale ticks at bottom of dark readout
+        val tickCount = 13
+        val tickStartX = innerRect.left + 12f * d
+        val tickSpan = (innerRect.width() - 24f * d).coerceAtLeast(10f)
+        for (i in 0 until tickCount) {
+            val tx = tickStartX + (tickSpan * i / (tickCount - 1))
+            val th = if (i % 3 == 0) 5.5f * d else 3f * d
+            fill.color = 0x66A9C4DB
+            canvas.drawRect(tx - 0.6f * d, innerRect.bottom - th - 1.5f * d, tx + 0.6f * d, innerRect.bottom - 1.5f * d, fill)
+        }
+
+        // Glowing pixel listening time readout with smooth count-up animation
+        val displayMs = (totalDurationMs * countProgress).toLong()
+        val durStr = formatDur(displayMs)
+        text.typeface = pixelFont
+        text.letterSpacing = 0.0f
+        text.textAlign = android.graphics.Paint.Align.CENTER
+        var dSize = 18f * d
+        text.textSize = dSize
+        val maxDurW = (innerRect.width() - 18f * d).coerceAtLeast(40f)
+        while (text.measureText(durStr) > maxDurW && dSize > 11f * d) {
+            dSize -= 1f * d
+            text.textSize = dSize
+        }
+        text.color = 0xFFFCF3DC.toInt()
+        text.setShadowLayer(4f * d, 0f, 0f, (waveWarm and 0x00FFFFFF) or 0x66000000)
+        canvas.drawText(durStr, innerRect.centerX(), innerRect.centerY() + dSize * 0.24f, text)
+        text.clearShadowLayer()
+
+        // Smoothly spinning cassette sprocket reels
+        val reelAngle = tSec * 42f
+        val reelR = 19f * d
+        drawReel(canvas, winRect.left + 26f * d, winCy, reelR, reelR * 0.62f, reelAngle, shellDark, labelCream, windowDark)
+        drawReel(canvas, winRect.right - 26f * d, winCy, reelR, reelR * 0.62f, reelAngle * 0.86f, shellDark, labelCream, windowDark)
+
+        // Lower dark stats band: Plays | Animated Waveform | Avg. Play Duration
+        val botCy = (splitY + labelBottom) * 0.5f
+        val colW = labelRect.width() / 3f
+        val div1X = labelRect.left + colW
+        val div2X = labelRect.left + colW * 2f
+
+        fill.color = 0x55FFFFFF
+        canvas.drawRect(div1X - 0.6f * d, splitY + 8f * d, div1X + 0.6f * d, labelBottom - 8f * d, fill)
+        canvas.drawRect(div2X - 0.6f * d, splitY + 8f * d, div2X + 0.6f * d, labelBottom - 8f * d, fill)
+
+        // Left: play triangle + animated plays count
+        val shownPlays = (plays * countProgress + (if (countProgress < 1f) 0.5f else 0f)).toInt()
+        val pLeft = labelRect.left + 14f * d
+        path.reset()
+        path.moveTo(pLeft, botCy - 9f * d)
+        path.lineTo(pLeft + 10f * d, botCy - 2f * d)
+        path.lineTo(pLeft, botCy + 5f * d)
+        path.close()
+        fill.color = waveWarm
+        canvas.drawPath(path, fill)
+
+        text.typeface = boldFont
+        text.textSize = 15.5f * d
+        text.color = 0xFFFFFFFF.toInt()
+        text.textAlign = android.graphics.Paint.Align.LEFT
+        text.letterSpacing = 0.0f
+        canvas.drawText(shownPlays.toString(), pLeft + 15f * d, botCy + 2f * d, text)
+        text.typeface = medFont
+        text.textSize = 6.2f * d
+        text.color = 0xCCD8E2EB.toInt()
+        text.letterSpacing = 0.04f
+        canvas.drawText("QUALIFYING PLAYS", pLeft + 15f * d, botCy + 11.5f * d, text)
+
+        // Middle: animated symmetrical breathing waveform
+        val waveBars = 15
+        val wSpan = colW - 20f * d
+        val wStep = wSpan / waveBars
+        val wStartX = div1X + 10f * d + wStep * 0.5f
+        val env = floatArrayOf(0.22f, 0.42f, 0.30f, 0.64f, 0.46f, 0.85f, 0.58f, 1f, 0.62f, 0.80f, 0.44f, 0.60f, 0.28f, 0.40f, 0.20f)
+        for (i in 0 until waveBars) {
+            val osc = (kotlin.math.sin((tSec * (3.1f + (i % 4) * 0.5f) + i * 0.65f).toDouble()) + 1.0) * 0.5
+            val bh = (4f + 22f * env[i] * (0.45f + 0.55f * osc.toFloat())) * d
+            val bx = wStartX + i * wStep
+            fill.color = if (i % 3 == 1) stripeCol else waveWarm
+            canvas.drawRoundRect(
+                android.graphics.RectF(bx - 1.3f * d, botCy - bh * 0.5f, bx + 1.3f * d, botCy + bh * 0.5f),
+                1.3f * d, 1.3f * d, fill
+            )
+        }
+
+        // Right: mini stopwatch + real AVG. PLAY DURATION
+        val avgMin = if (plays > 0) (totalDurationMs / 60000.0) / plays.toDouble() else 0.0
+        val avgStr = if (plays > 0) String.format(Locale.getDefault(), "%.1fm", avgMin) else "—"
+        val swCx = div2X + 17f * d
+        val swCy = botCy - 3f * d
+        val swR = 6.2f * d
+        stroke.color = 0xFFFFFFFF.toInt()
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawCircle(swCx, swCy, swR, stroke)
+        canvas.drawLine(swCx - 2.5f * d, swCy - swR - 2.2f * d, swCx + 2.5f * d, swCy - swR - 2.2f * d, stroke)
+        canvas.drawLine(swCx, swCy, swCx, swCy - swR * 0.55f, stroke)
+        canvas.drawLine(swCx, swCy, swCx + swR * 0.42f, swCy + swR * 0.1f, stroke)
+
+        text.typeface = boldFont
+        text.textSize = 15.5f * d
+        text.color = 0xFFFFFFFF.toInt()
+        text.letterSpacing = 0.0f
+        text.textAlign = android.graphics.Paint.Align.LEFT
+        canvas.drawText(avgStr, swCx + 11f * d, botCy + 2f * d, text)
+        text.typeface = medFont
+        text.textSize = 6.2f * d
+        text.color = 0xCCD8E2EB.toInt()
+        text.letterSpacing = 0.04f
+        canvas.drawText("AVG. PLAY DURATION", swCx + 11f * d, botCy + 11.5f * d, text)
+
+        // Bottom trapezoid cassette bumper + reel guide holes
+        val trapTopY = bodyRect.bottom - 24f * d
+        val trapBotY = bodyRect.bottom
+        val trapTopL = bodyRect.left + cw * 0.22f
+        val trapTopR = bodyRect.right - cw * 0.22f
+        val trapBotL = bodyRect.left + cw * 0.19f
+        val trapBotR = bodyRect.right - cw * 0.19f
+        path.reset()
+        path.moveTo(trapBotL, trapBotY)
+        path.lineTo(trapTopL, trapTopY)
+        path.lineTo(trapTopR, trapTopY)
+        path.lineTo(trapBotR, trapBotY)
+        path.close()
+        fill.color = mixArgb(shell, shellDark, 0.22f)
+        canvas.drawPath(path, fill)
+        stroke.color = borderCol
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawPath(path, stroke)
+
+        fill.color = shellDark
+        canvas.drawCircle(bodyRect.left + cw * 0.34f, bodyRect.bottom - 11.5f * d, 4.8f * d, fill)
+        canvas.drawCircle(bodyRect.right - cw * 0.34f, bodyRect.bottom - 11.5f * d, 4.8f * d, fill)
+        canvas.drawCircle(bodyRect.left + cw * 0.44f, bodyRect.bottom - 10f * d, 3.3f * d, fill)
+        canvas.drawCircle(bodyRect.right - cw * 0.44f, bodyRect.bottom - 10f * d, 3.3f * d, fill)
+
+        // 4 corner Phillips screws
+        val sr = 5.5f * d
+        val sp = 9.5f * d
+        drawScrew(canvas, bodyRect.left + sp, bodyRect.top + sp, sr, shellDark)
+        drawScrew(canvas, bodyRect.right - sp, bodyRect.top + sp, sr, shellDark)
+        drawScrew(canvas, bodyRect.left + sp, bodyRect.bottom - sp, sr, shellDark)
+        drawScrew(canvas, bodyRect.right - sp, bodyRect.bottom - sp, sr, shellDark)
+
+        // Bold outer housing border
+        stroke.color = borderCol
+        stroke.strokeWidth = strokeW
+        canvas.drawRoundRect(bodyRect, outerR, outerR, stroke)
     }
 }
